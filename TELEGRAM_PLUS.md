@@ -42,6 +42,19 @@ dual-camera failure, motion priority and low-light exposure control with shadow
 lift, the first-preview-frame callback, stabilization fallback, the steady 30 FPS
 range rule and the fallback to a neighbouring tier when a stream would zoom in.
 
+### ColorOS grouped-notification banners (upstream PR #2251)
+
+Upstream PR #2251 (open, not yet merged upstream) is applied as an exception to the
+no-open-PRs rule. On ColorOS 16+ (also OnePlus/realme builds reporting
+`ro.build.version.oplusrom`), when two or more chats are notified the new message's own
+child notification alerts in its chat's channel instead of the group summary, because
+ColorOS shows no heads-up banner for a summary. Our additions: the decision logic lives in
+`tgplus.GroupedAlertPolicy` with `tests/telegram-plus/GroupedAlertPolicyTest.java`; a story
+child and a chat child of the same user no longer both alert; topics are not compared; if
+no child alerts the summary alerts as before, so a message is never silent; and each new
+grouped notification logs a `GROUP_ALERT` push-diagnostics event. Other devices keep the
+upstream behaviour. Drop this when upstream merges or rejects the PR.
+
 ## Original source recovery
 
 Recovered from the original Round_Camera_Prototype.zip source archive (version 11).

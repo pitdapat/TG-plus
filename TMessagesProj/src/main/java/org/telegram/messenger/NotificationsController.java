@@ -46,6 +46,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.service.notification.StatusBarNotification;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.Pair;
@@ -67,6 +68,7 @@ import androidx.core.graphics.drawable.IconCompat;
 import com.google.common.collect.Lists;
 
 import org.telegram.messenger.support.LongSparseIntArray;
+import org.telegram.messenger.tgplus.GroupedAlertPolicy;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.messenger.voip.VoIPGroupNotification;
@@ -104,6 +106,8 @@ public class NotificationsController extends BaseController implements Notificat
 
     public static final String EXTRA_VOICE_REPLY = "extra_voice_reply";
     public static String OTHER_NOTIFICATIONS_CHANNEL = null;
+    // ColorOS 16+ shows no heads-up for a group summary or for low-importance children, so grouped notifications alert differently there
+    private static final boolean IS_COLOROS = Build.VERSION.SDK_INT >= 26 && GroupedAlertPolicy.isColorOS16OrNewer(AndroidUtilities.getSystemProperty("ro.build.version.oplusrom"));
 
     private static final DispatchQueue2 notificationsQueue = new DispatchQueue2("notificationsQueue");
     private final ArrayList<MessageObject> pushMessages = new ArrayList<>();
@@ -4682,6 +4686,8 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentIntent(contentIntent)
                     .setGroup(notificationGroup)
                     .setGroupSummary(true)
+                    // On ColorOS showExtraNotifications() switches this to GROUP_ALERT_CHILDREN once an alerting child exists
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
                     .setShowWhen(true)
                     .setWhen(((long) lastMessageObject.messageOwner.date) * 1000)
                     .setColor(0xff11acfa);
@@ -4850,7 +4856,7 @@ public class NotificationsController extends BaseController implements Notificat
                     mBuilder.addAction(R.drawable.ic_ab_reply, LocaleController.getString(R.string.Reply), PendingIntent.getBroadcast(ApplicationLoader.applicationContext, 2, replyIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
                 }
             }
-            showExtraNotifications(mBuilder, detailText, dialog_id, topicId, chatName, vibrationPattern, ledColor, sound, configImportance, isDefault, isInApp, notifyDisabled, chatType);
+            showExtraNotifications(mBuilder, detailText, dialog_id, topicId, chatName, vibrationPattern, ledColor, sound, configImportance, isDefault, isInApp, notifyDisabled, chatType, notifyAboutLast, lastNotification instanceof StoryNotification);
             scheduleNotificationRepeat();
         } catch (Exception e) {
             FileLog.e(e);
@@ -4916,13 +4922,33 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     @SuppressLint("InlinedApi")
-    private void showExtraNotifications(NotificationCompat.Builder notificationBuilder, String summary, long lastDialogId, long lastTopicId, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType) {
+    private void showExtraNotifications(NotificationCompat.Builder notificationBuilder, String summary, long lastDialogId, long lastTopicId, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType, boolean notifyAboutLast, boolean lastIsStory) {
         FileLog.d("showExtraNotifications pushMessages.size()=" + pushMessages.size());
+        String mainChannelId = null;
         if (Build.VERSION.SDK_INT >= 26) {
-            notificationBuilder.setChannelId(validateChannelId(lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType));
+            mainChannelId = validateChannelId(lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType);
+            notificationBuilder.setChannelId(mainChannelId);
         }
         notificationBuilder.setOnlyAlertOnce(isSilent);
         Notification mainNotification = notificationBuilder.build();
+        // Channel of the loudest child, used for the summary (see below)
+        String summaryChannelId = null;
+        int summaryChannelImportance = -1;
+        // Children not currently shown: after the loop they get the summary's channel, not the last message's
+        ArrayList<Integer> fallbackChannelHolders = new ArrayList<>();
+        // Whether a child that alerts on its own (the new message's) was created; otherwise the summary alerts
+        boolean alertingChildPosted = false;
+        // Channels of the notifications currently shown, so reposted children keep the channel they are in
+        SparseArray<String> activeChannels = new SparseArray<>();
+        if (Build.VERSION.SDK_INT >= 26 && IS_COLOROS) {
+            try {
+                for (StatusBarNotification active : systemNotificationManager.getActiveNotifications()) {
+                    activeChannels.put(active.getId(), active.getNotification().getChannelId());
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
         if (Build.VERSION.SDK_INT <= 19) {
             notificationManager.notify(notificationId, mainNotification);
             if (BuildVars.LOGS_ENABLED) {
@@ -5710,9 +5736,20 @@ public class NotificationsController extends BaseController implements Notificat
                 FileLog.e(e);
             }
 
+            // Only the dialog of a newly notified message may alert; updates without a new message must not
+            final boolean isNewMessageDialog = GroupedAlertPolicy.isNewMessageChild(notifyAboutLast, lastIsStory, lastDialogId, dialogKey.story, dialogId);
             if (useSummaryNotification) {
                 builder.setGroup(notificationGroup);
-                builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY);
+                // On ColorOS the child of the new message alerts, not the summary. ColorOS ignores
+                // GROUP_ALERT_SUMMARY on reposted children, so the others also need setOnlyAlertOnce.
+                // Elsewhere (and before Android 8, where IS_COLOROS is false) behaviour is unchanged
+                builder.setGroupAlertBehavior(GroupedAlertPolicy.childAlertBehavior(IS_COLOROS, isNewMessageDialog));
+                if (GroupedAlertPolicy.childOnlyAlertOnce(IS_COLOROS, isNewMessageDialog)) {
+                    builder.setOnlyAlertOnce(true);
+                }
+                if (IS_COLOROS && isNewMessageDialog) {
+                    alertingChildPosted = true;
+                }
             }
 
             TL_keyboard.KeyboardInlineButton copybutton = null;
@@ -5787,7 +5824,32 @@ public class NotificationsController extends BaseController implements Notificat
             }
 
             if (Build.VERSION.SDK_INT >= 26) {
-                setNotificationChannel(mainNotification, builder, useSummaryNotification);
+                if (IS_COLOROS) {
+                    // Children do not go to "Internal notifications" (importance 3). The child of the new message uses
+                    // the main channel (its own chat's channel). Other children stay in their current channel, otherwise
+                    // one silent message would move all notifications to the importance 2 channel
+                    String activeChannelId = activeChannels.get(internalId);
+                    boolean activeChannelExists = activeChannelId != null && systemNotificationManager.getNotificationChannel(activeChannelId) != null;
+                    String childChannelId = GroupedAlertPolicy.colorOSChildChannel(useSummaryNotification, isNewMessageDialog, mainChannelId, activeChannelId, activeChannelExists, OTHER_NOTIFICATIONS_CHANNEL);
+                    if (childChannelId == null) {
+                        // Replaced by the summary's channel after the loop if that differs
+                        childChannelId = mainChannelId;
+                        fallbackChannelHolders.add(holders.size());
+                    }
+                    builder.setChannelId(childChannelId);
+                    NotificationChannel childChannel = childChannelId != null ? systemNotificationManager.getNotificationChannel(childChannelId) : null;
+                    int childImportance = childChannel != null ? childChannel.getImportance() : 0;
+                    if (childImportance > summaryChannelImportance) {
+                        summaryChannelImportance = childImportance;
+                        summaryChannelId = childChannelId;
+                    }
+                    FileLog.d("showExtraNotifications: child dialogId=" + dialogId + " topicId=" + topicId + " story=" + dialogKey.story
+                            + " channel=" + childChannelId
+                            + " alerts=" + isNewMessageDialog
+                            + " summary=" + useSummaryNotification);
+                } else {
+                    setNotificationChannel(mainNotification, builder, useSummaryNotification);
+                }
             }
             FileLog.d("showExtraNotifications: holders.add " + dialogId);
             holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder));
@@ -5795,6 +5857,27 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         if (useSummaryNotification) {
+            if (IS_COLOROS) {
+                if (summaryChannelId != null && !summaryChannelId.equals(mainChannelId)) {
+                    // Put the summary in the loudest child's channel: the channel of a silent last message (importance 2)
+                    // would move the whole group, including loud chats, to ColorOS's silent section of the shade
+                    notificationBuilder.setChannelId(summaryChannelId);
+                    for (int i = 0; i < fallbackChannelHolders.size(); i++) {
+                        holders.get(fallbackChannelHolders.get(i)).notification.setChannelId(summaryChannelId);
+                    }
+                }
+                // If the new message's child was not created, the summary alerts as before so the message is not silent
+                notificationBuilder.setGroupAlertBehavior(GroupedAlertPolicy.summaryAlertBehavior(true, alertingChildPosted));
+                mainNotification = notificationBuilder.build();
+                if (notifyAboutLast) {
+                    PushDiagnostics.event("GROUP_ALERT", "coloros chats=" + holders.size()
+                            + " alert=" + (alertingChildPosted ? "child" : "summary")
+                            + " story=" + (lastIsStory ? 1 : 0)
+                            + " summary_importance=" + summaryChannelImportance
+                            + " kept=" + (holders.size() - fallbackChannelHolders.size() - (alertingChildPosted ? 1 : 0))
+                            + " fallback=" + fallbackChannelHolders.size());
+                }
+            }
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("show summary with id " + notificationId);
             }
