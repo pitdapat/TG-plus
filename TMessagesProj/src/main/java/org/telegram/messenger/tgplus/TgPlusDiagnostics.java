@@ -14,6 +14,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.DispatchQueue;
+import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.PushDiagnostics;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
@@ -300,6 +301,8 @@ public final class TgPlusDiagnostics {
             lines.add("Firebase token: " + s.tokenState + (s.tokenError.isEmpty() ? "" : " (" + s.tokenError + ")"));
             lines.add("Telegram registration: " + s.registrationState + (s.registrationError.isEmpty() ? "" : " (" + s.registrationError + ")"));
             lines.add("Pushes received: " + s.receivedCount + ", last " + when(s.receivedAt));
+            lines.add("Grouped notification alerts: " + GroupedAlertPolicy.statusLine(NotificationsController.isColorOSGroupedAlerts(), DiagnosticsLog.safeTag(NotificationsController.getOplusRomVersion())));
+            lines.add("Grouped alert events: " + GroupedAlertPolicy.summarizeEvents(PushDiagnostics.events()));
             if (full) {
                 lines.add("Last token request: " + when(s.tokenRequestAt) + ", result " + when(s.tokenResultAt));
                 lines.add("Last registration result: " + when(s.registrationAt));
