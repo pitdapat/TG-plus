@@ -107,7 +107,18 @@ public class NotificationsController extends BaseController implements Notificat
     public static final String EXTRA_VOICE_REPLY = "extra_voice_reply";
     public static String OTHER_NOTIFICATIONS_CHANNEL = null;
     // ColorOS 16+ shows no heads-up for a group summary or for low-importance children, so grouped notifications alert differently there
-    private static final boolean IS_COLOROS = Build.VERSION.SDK_INT >= 26 && GroupedAlertPolicy.isColorOS16OrNewer(AndroidUtilities.getSystemProperty("ro.build.version.oplusrom"));
+    private static final String OPLUS_ROM_VERSION = AndroidUtilities.getSystemProperty("ro.build.version.oplusrom");
+    private static final boolean IS_COLOROS = Build.VERSION.SDK_INT >= 26 && GroupedAlertPolicy.isColorOS16OrNewer(OPLUS_ROM_VERSION);
+
+    /** Whether grouped notifications use the ColorOS alert handling (for diagnostics). */
+    public static boolean isColorOSGroupedAlerts() {
+        return IS_COLOROS;
+    }
+
+    /** Value of ro.build.version.oplusrom, empty when absent (for diagnostics). */
+    public static String getOplusRomVersion() {
+        return OPLUS_ROM_VERSION == null ? "" : OPLUS_ROM_VERSION;
+    }
 
     private static final DispatchQueue2 notificationsQueue = new DispatchQueue2("notificationsQueue");
     private final ArrayList<MessageObject> pushMessages = new ArrayList<>();
@@ -4938,6 +4949,8 @@ public class NotificationsController extends BaseController implements Notificat
         ArrayList<Integer> fallbackChannelHolders = new ArrayList<>();
         // Whether a child that alerts on its own (the new message's) was created; otherwise the summary alerts
         boolean alertingChildPosted = false;
+        int alertingChildImportance = -1;
+        boolean activeLookupFailed = false;
         // Channels of the notifications currently shown, so reposted children keep the channel they are in
         SparseArray<String> activeChannels = new SparseArray<>();
         if (Build.VERSION.SDK_INT >= 26 && IS_COLOROS) {
@@ -4947,6 +4960,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             } catch (Exception e) {
                 FileLog.e(e);
+                activeLookupFailed = true;
             }
         }
         if (Build.VERSION.SDK_INT <= 19) {
@@ -5839,6 +5853,9 @@ public class NotificationsController extends BaseController implements Notificat
                     builder.setChannelId(childChannelId);
                     NotificationChannel childChannel = childChannelId != null ? systemNotificationManager.getNotificationChannel(childChannelId) : null;
                     int childImportance = childChannel != null ? childChannel.getImportance() : 0;
+                    if (useSummaryNotification && isNewMessageDialog) {
+                        alertingChildImportance = childImportance;
+                    }
                     if (childImportance > summaryChannelImportance) {
                         summaryChannelImportance = childImportance;
                         summaryChannelId = childChannelId;
@@ -5870,12 +5887,10 @@ public class NotificationsController extends BaseController implements Notificat
                 notificationBuilder.setGroupAlertBehavior(GroupedAlertPolicy.summaryAlertBehavior(true, alertingChildPosted));
                 mainNotification = notificationBuilder.build();
                 if (notifyAboutLast) {
-                    PushDiagnostics.event("GROUP_ALERT", "coloros chats=" + holders.size()
-                            + " alert=" + (alertingChildPosted ? "child" : "summary")
-                            + " story=" + (lastIsStory ? 1 : 0)
-                            + " summary_importance=" + summaryChannelImportance
-                            + " kept=" + (holders.size() - fallbackChannelHolders.size() - (alertingChildPosted ? 1 : 0))
-                            + " fallback=" + fallbackChannelHolders.size());
+                    PushDiagnostics.event(GroupedAlertPolicy.EVENT_CODE, GroupedAlertPolicy.eventDetail(holders.size(),
+                            alertingChildPosted, alertingChildImportance, summaryChannelImportance, lastIsStory,
+                            holders.size() - fallbackChannelHolders.size() - (alertingChildPosted ? 1 : 0),
+                            fallbackChannelHolders.size(), activeLookupFailed));
                 }
             }
             if (BuildVars.LOGS_ENABLED) {

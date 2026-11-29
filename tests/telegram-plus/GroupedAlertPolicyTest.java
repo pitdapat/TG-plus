@@ -55,6 +55,32 @@ public class GroupedAlertPolicyTest {
         check(GroupedAlertPolicy.colorOSChildChannel(true, false, main, active, false, other) == null, "deleted channel is replaced");
         check(GroupedAlertPolicy.colorOSChildChannel(true, false, main, null, false, other) == null, "child not shown takes summary channel");
 
+        // Diagnostics: event detail carries counts and flags only
+        String detail = GroupedAlertPolicy.eventDetail(3, true, 4, 4, false, 2, 0, false);
+        check(detail.equals("chats=3 alert=child child_imp=4 summary_imp=4 story=0 kept=2 fallback=0"), "event detail format: " + detail);
+        check(GroupedAlertPolicy.eventDetail(2, false, 4, 3, true, 1, 1, true).equals("chats=2 alert=summary child_imp=-1 summary_imp=3 story=1 kept=1 fallback=1 lookup=fail"), "summary fallback detail");
+        check(detail.length() <= 120, "detail fits the push-diagnostics detail limit");
+        check(GroupedAlertPolicy.eventDetail(7, true, 4, 4, true, 6, 6, true).length() <= 120, "longest detail fits the limit");
+
+        // Diagnostics: status line
+        check(GroupedAlertPolicy.statusLine(true, "V17.0.0").equals("ColorOS fix active (oplusrom V17.0.0)"), "active status line");
+        check(GroupedAlertPolicy.statusLine(false, "").equals("standard Android behaviour (oplusrom none)"), "standard status line");
+        check(GroupedAlertPolicy.statusLine(false, null).equals("standard Android behaviour (oplusrom none)"), "null rom status line");
+
+        // Diagnostics: summary of logged events
+        check(GroupedAlertPolicy.summarizeEvents(null).equals("no grouped notifications logged"), "no history");
+        check(GroupedAlertPolicy.summarizeEvents(new String[]{"1|NOTIFY|queued"}).equals("no grouped notifications logged"), "other events ignored");
+        String[] history = {
+                "1|GROUP_ALERT|" + GroupedAlertPolicy.eventDetail(2, true, 4, 4, false, 1, 0, false),
+                "2|LIVE_NOTIFY|queued",
+                "3|GROUP_ALERT|" + GroupedAlertPolicy.eventDetail(2, true, 3, 3, false, 1, 0, false),
+                "4|GROUP_ALERT|" + GroupedAlertPolicy.eventDetail(3, false, -1, 4, false, 2, 1, true),
+                "garbage",
+                null,
+        };
+        String summary = GroupedAlertPolicy.summarizeEvents(history);
+        check(summary.equals("3 grouped, 2 by chat (1 banner-capable), 1 by summary, 1 lookup failures; last: chats=3 alert=summary child_imp=-1 summary_imp=4 story=0 kept=2 fallback=1 lookup=fail"), "history summary: " + summary);
+
         System.out.println(checks + " grouped notification alert checks passed");
     }
 }

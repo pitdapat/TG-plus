@@ -17,6 +17,11 @@ public final class GroupedAlertPolicy {
     public static final int GROUP_ALERT_SUMMARY = 1;
     public static final int GROUP_ALERT_CHILDREN = 2;
 
+    /** Push-diagnostics event code written for each new grouped notification on ColorOS. */
+    public static final String EVENT_CODE = "GROUP_ALERT";
+    /** Lowest channel importance that shows a heads-up banner (NotificationManager.IMPORTANCE_HIGH). */
+    public static final int IMPORTANCE_HIGH = 4;
+
     private GroupedAlertPolicy() {
     }
 
@@ -83,6 +88,76 @@ public final class GroupedAlertPolicy {
     /** Children that do not alert keep only-alert-once, because ColorOS ignores GROUP_ALERT_SUMMARY on reposts. */
     public static boolean childOnlyAlertOnce(boolean colorOS, boolean newMessageChild) {
         return colorOS && !newMessageChild;
+    }
+
+    /**
+     * Detail of a GROUP_ALERT event: only counts and flags, no chat ids or names.
+     * alert=child means the new message's own notification alerted (banner possible when
+     * child_importance is 4 or more); alert=summary means the fallback summary alert was used.
+     */
+    public static String eventDetail(int chats, boolean alertingChild, int childImportance, int summaryImportance,
+                                     boolean story, int kept, int fallback, boolean lookupFailed) {
+        return "chats=" + chats
+                + " alert=" + (alertingChild ? "child" : "summary")
+                + " child_imp=" + (alertingChild ? childImportance : -1)
+                + " summary_imp=" + summaryImportance
+                + " story=" + (story ? 1 : 0)
+                + " kept=" + kept
+                + " fallback=" + fallback
+                + (lookupFailed ? " lookup=fail" : "");
+    }
+
+    /** Diagnostics status line for this device. */
+    public static String statusLine(boolean active, String oplusRomVersion) {
+        String rom = oplusRomVersion == null || oplusRomVersion.trim().isEmpty() ? "none" : oplusRomVersion.trim();
+        return (active ? "ColorOS fix active" : "standard Android behaviour") + " (oplusrom " + rom + ")";
+    }
+
+    /**
+     * Summarises GROUP_ALERT events from push-diagnostics history lines ("epochMillis|CODE|detail",
+     * oldest first): how many alerted through the chat's own notification, how many of those in a
+     * banner-capable channel, and how many fell back to the summary.
+     */
+    public static String summarizeEvents(String[] events) {
+        int total = 0, child = 0, banner = 0, summary = 0, lookupFailed = 0;
+        String last = null;
+        if (events != null) {
+            for (String line : events) {
+                if (line == null) continue;
+                String[] parts = line.split("\\|", 3);
+                if (parts.length < 3 || !EVENT_CODE.equals(parts[1])) continue;
+                total++;
+                String detail = parts[2];
+                last = detail;
+                if (detail.contains("alert=child")) {
+                    child++;
+                    int imp = intField(detail, "child_imp=");
+                    if (imp >= IMPORTANCE_HIGH) banner++;
+                } else if (detail.contains("alert=summary")) {
+                    summary++;
+                }
+                if (detail.contains("lookup=fail")) lookupFailed++;
+            }
+        }
+        if (total == 0) {
+            return "no grouped notifications logged";
+        }
+        return total + " grouped, " + child + " by chat (" + banner + " banner-capable), " + summary + " by summary"
+                + (lookupFailed > 0 ? ", " + lookupFailed + " lookup failures" : "")
+                + "; last: " + last;
+    }
+
+    private static int intField(String detail, String key) {
+        int i = detail.indexOf(key);
+        if (i < 0) return -1;
+        int start = i + key.length(), end = start;
+        if (end < detail.length() && detail.charAt(end) == '-') end++;
+        while (end < detail.length() && Character.isDigit(detail.charAt(end)) && end - start < 6) end++;
+        try {
+            return Integer.parseInt(detail.substring(start, end));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     /**

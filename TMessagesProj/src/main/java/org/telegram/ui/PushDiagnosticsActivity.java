@@ -32,9 +32,12 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.PushDiagnostics;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.tgplus.DiagnosticsLog;
+import org.telegram.messenger.tgplus.GroupedAlertPolicy;
 import org.telegram.messenger.tgplus.PushReportJson;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -362,6 +365,9 @@ public class PushDiagnosticsActivity extends BaseFragment {
         device.put("data_saver_blocks_background", dataSaver);
         device.put("screen_on", ApplicationLoader.isScreenOn);
         device.put("channels", channelsReport);
+        device.put("grouped_alerts", NotificationsController.isColorOSGroupedAlerts() ? "coloros" : "standard");
+        device.put("oplus_rom", DiagnosticsLog.safeTag(NotificationsController.getOplusRomVersion()));
+        device.put("grouped_alert_summary", GroupedAlertPolicy.summarizeEvents(PushDiagnostics.events()));
         return line(R.string.PushDiagDevice, Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
                 + "\n" + line(R.string.PushDiagPlayServices, play)
                 + "\n" + line(R.string.PushDiagNotificationsEnabled, yes(NotificationManagerCompat.from(context).areNotificationsEnabled()))
@@ -370,7 +376,9 @@ public class PushDiagnosticsActivity extends BaseFragment {
                 + "\n" + line(R.string.PushDiagBackgroundRestricted, restricted)
                 + "\n" + line(R.string.PushDiagBatteryExempt, exempt)
                 + "\n" + line(R.string.PushDiagStandbyBucket, bucket)
-                + "\n" + line(R.string.PushDiagDataSaver, dataSaver);
+                + "\n" + line(R.string.PushDiagDataSaver, dataSaver)
+                + "\n" + line(R.string.PushDiagGroupedAlerts, GroupedAlertPolicy.statusLine(NotificationsController.isColorOSGroupedAlerts(), DiagnosticsLog.safeTag(NotificationsController.getOplusRomVersion())))
+                + "\n" + line(R.string.PushDiagGroupedAlertEvents, GroupedAlertPolicy.summarizeEvents(PushDiagnostics.events()));
     }
 
     @SuppressWarnings("unchecked")

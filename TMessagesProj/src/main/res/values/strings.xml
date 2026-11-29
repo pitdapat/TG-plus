@@ -11697,6 +11697,8 @@
     <string name="PushDiagDoNotDisturb">Do Not Disturb</string>
     <string name="PushDiagStandbyBucket">App standby bucket</string>
     <string name="PushDiagDataSaver">Data Saver blocks background data</string>
+    <string name="PushDiagGroupedAlerts">Grouped notification alerts</string>
+    <string name="PushDiagGroupedAlertEvents">Grouped alert history</string>
     <string name="TgPlusTitle">Telegram Plus</string>
     <string name="TgPlusSettingsInfo">Translation, speech, updates, diagnostics</string>
     <string name="TgPlusSpeech">Speech</string>
