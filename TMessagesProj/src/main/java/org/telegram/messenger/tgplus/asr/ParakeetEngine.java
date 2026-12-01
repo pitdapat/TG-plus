@@ -301,7 +301,7 @@ public final class ParakeetEngine implements AsrEngine {
         return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
-    private static long availableMemory() {
+    static long availableMemory() {
         try {
             ActivityManager am = (ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE);
             ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();

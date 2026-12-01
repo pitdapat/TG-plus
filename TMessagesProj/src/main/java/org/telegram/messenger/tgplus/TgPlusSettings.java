@@ -51,16 +51,21 @@ public final class TgPlusSettings {
     }
 
     public static final String SPEECH_ENGINE_PARAKEET = "parakeet";
+    public static final String SPEECH_ENGINE_NEMOTRON = "nemotron";
     public static final String SPEECH_ENGINE_TELEGRAM = "telegram";
 
     /** The engine under Telegram's own speech features (dictation, live voice transcript, voice messages): Parakeet by
-     *  default; Telegram's tinyasr only when picked and the server offers it (see DictationAsr.usesParakeet). */
+     *  default, Nemotron (live text), or Telegram's tinyasr — only when the server offers it (see DictationAsr.localEngine). */
     public static String getSpeechEngine() {
-        return SPEECH_ENGINE_TELEGRAM.equals(prefs().getString("speech_engine", null)) ? SPEECH_ENGINE_TELEGRAM : SPEECH_ENGINE_PARAKEET;
+        return normalizeEngine(prefs().getString("speech_engine", null));
     }
 
     public static void setSpeechEngine(String engine) {
-        prefs().edit().putString("speech_engine", SPEECH_ENGINE_TELEGRAM.equals(engine) ? SPEECH_ENGINE_TELEGRAM : SPEECH_ENGINE_PARAKEET).apply();
+        prefs().edit().putString("speech_engine", normalizeEngine(engine)).apply();
+    }
+
+    private static String normalizeEngine(String engine) {
+        return SPEECH_ENGINE_TELEGRAM.equals(engine) || SPEECH_ENGINE_NEMOTRON.equals(engine) ? engine : SPEECH_ENGINE_PARAKEET;
     }
 
     public static boolean isModelWifiOnly() {

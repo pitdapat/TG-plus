@@ -59,7 +59,7 @@ public final class LiveCaptions {
 
     /** The server has speech models (else captions don't exist at all). */
     public static boolean isAvailable() {
-        return !DictationAsr.usesParakeet() && DictationAsr.isUsable(); // [TGPLUS-PARAKEET] captions: tinyasr only
+        return !DictationAsr.usesLocalEngine() && DictationAsr.isUsable(); // [TGPLUS-PARAKEET] captions: tinyasr only
     }
 
     public static boolean isEnabled() {

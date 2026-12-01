@@ -222,8 +222,8 @@ public final class TgPlusDiagnostics {
             : route == TgPlusSettings.TRANSCRIPTION_TELEGRAM ? "Telegram only" : "automatic") + " (voice messages: on-device transcription is wired in)");
         lines.add("Dictation button: " + (TgPlusSettings.isDictationEnabled() ? "on" : "off") + " (hold-to-dictate button left of the emoji button)");
         try { // Telegram's own speech features (dictation, live voice transcript, on-device voice transcription)
-            final boolean parakeet = org.telegram.ui.Dictation.DictationAsr.usesParakeet();
-            lines.add("Speech engine: " + (parakeet ? "Parakeet" : "Telegram (tinyasr)") + " (picked: " + TgPlusSettings.getSpeechEngine()
+            final String engine = org.telegram.ui.Dictation.DictationAsr.engineInUse();
+            lines.add("Speech engine: " + engine + " (picked: " + TgPlusSettings.getSpeechEngine()
                 + ", Telegram's available: " + (org.telegram.ui.Dictation.DictationAsr.isTelegramEngineAvailable() ? "yes" : "no") + ")");
             lines.add("Telegram dictation usable: " + (org.telegram.ui.Dictation.DictationAsr.isUsable() ? "yes" : "no (speech model not downloaded)"));
         } catch (Throwable t) {

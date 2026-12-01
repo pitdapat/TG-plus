@@ -57,7 +57,7 @@ and Parakeet route stay, and when the Parakeet route is selected it takes the
 Transcribe button before upstream's local transcription. Passkeys stay disabled
 (`SUPPORTS_PASSKEYS = false`), as upstream requires for forks.
 
-### Parakeet under Telegram's speech features
+### Parakeet and Nemotron under Telegram's speech features
 
 Telegram 13.4.0's dictation, live voice transcript and on-device voice transcription all reach the
 engine through `org.telegram.ui.Dictation.DictationAsr`. With the Parakeet engine selected (the
@@ -67,7 +67,12 @@ downloads and readiness go through `ParakeetAsr`, and `Session` / file transcrip
 instead of tinyasr. The visibility gates no longer need the server's `speech_to_text` setting or
 model list. Parakeet is offline, so live dictation is cut into phrases at pauses
 (`tgplus.asr.PauseSegmenter`, tested in `tests/telegram-plus/PauseSegmenterTest.java`) and each
-phrase is recognized when it ends. tinylid is not used with Parakeet, and call, story and video
+phrase is recognized when it ends. A second local engine, Nemotron 3.5 ASR Streaming
+(`tgplus.asr.NemotronModel` / `NemotronEngine`, sherpa-onnx `OnlineRecognizer`, 560 ms chunks), streams
+instead: the utterance in progress is the session's partial (a draft) and is committed at each
+endpoint (0.8 s of silence). Its language is detected unless one is picked in the dictation's language
+menu (`Route.picked`). Both engines live in `ui/Dictation/LocalAsr.java`; the download and install code
+(`ParakeetModelManager`, now per `ModelPackage`) is shared. tinylid is not used with our models, and call, story and video
 captions (`DictationAsr.isCaptionsAvailable`, `LiveCaptions.isAvailable`, `Stream.open`) stay on
 tinyasr. The engine radio is in the Transcription settings; Telegram's engine can only be picked
 when the server offers it. The older Telegram Plus dictation button is hidden by default
