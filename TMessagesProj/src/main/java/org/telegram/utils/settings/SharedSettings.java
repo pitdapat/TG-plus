@@ -16,9 +16,6 @@ public final class SharedSettings {
     public static final EnumSetting<AudioRecordingSession.NoiseSuppression> audioRecorderNoiseSuppression =
         EnumSetting.of("audio_recorder_noise_suppression", AudioRecordingSession.NoiseSuppression.DISABLED);
 
-    public static final BooleanSetting roundVideoCamera2Enabled =
-        BooleanSetting.of("round_video_camera2_enabled", false);
-
     public static final EnumSetting<RoundVideoSession.OutputResolution> roundVideoOutputResolution =
         EnumSetting.of("round_video_output_resolution", RoundVideoSession.OutputResolution.P480);
 
@@ -47,8 +44,7 @@ public final class SharedSettings {
         EnumSetting.of("round_video_last_camera", RoundVideoSession.CameraFacing.FRONT);
 
     /**
-     * Restores every round-video option to its default. The recorder choice
-     * ("Use Camera2 recorder") and the last-used camera are kept.
+     * Restores every round-video option to its default. The last-used camera is kept.
      */
     public static void resetRoundVideoSettings() {
         roundVideoOutputResolution.reset();

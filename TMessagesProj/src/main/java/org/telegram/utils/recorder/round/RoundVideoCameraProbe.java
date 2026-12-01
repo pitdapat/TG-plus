@@ -33,9 +33,6 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
-import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.UserConfig;
 import org.telegram.utils.settings.SharedSettings;
 
 import java.nio.ByteBuffer;
@@ -240,8 +237,7 @@ public final class RoundVideoCameraProbe {
                 .append(", buildType=").append(BuildConfig.BUILD_TYPE)
                 .append(", debug=").append(BuildConfig.DEBUG_VERSION).append('\n');
         section(r, "SETTINGS");
-        r.append("camera2Recorder=").append(SharedSettings.roundVideoCamera2Enabled.get())
-                .append(", output=").append(SharedSettings.roundVideoOutputResolution.get())
+        r.append("output=").append(SharedSettings.roundVideoOutputResolution.get())
                 .append(", cameraResolution=").append(SharedSettings.roundVideoCameraResolution.get())
                 .append(", fps=").append(SharedSettings.roundVideoFrameRate.get().getValue())
                 .append(", bitrate=").append(SharedSettings.roundVideoBitrate.get().getBitsPerSecond())
@@ -251,17 +247,6 @@ public final class RoundVideoCameraProbe {
                 .append(", composition=").append(SharedSettings.roundVideoComposition.get())
                 .append(", lastCamera=").append(SharedSettings.roundVideoLastCamera.get())
                 .append('\n');
-        try {
-            int account = UserConfig.selectedAccount;
-            MessagesController controller = MessagesController.getInstance(account);
-            r.append("legacy recorder: usesCamera2=").append(SharedConfig.isUsingCamera2(account))
-                    .append(", serverRoundSize=").append(controller.roundVideoSize)
-                    .append(", serverVideoKbps=").append(controller.roundVideoBitrate)
-                    .append(", serverAudioKbps=").append(controller.roundAudioBitrate)
-                    .append('\n');
-        } catch (Throwable t) {
-            r.append("legacy recorder: unavailable (").append(t).append(")\n");
-        }
     }
 
     private void appendCamera(

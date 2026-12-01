@@ -23,12 +23,11 @@ import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
-import org.telegram.ui.Components.InstantCameraViewBase;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 
-/** Configures the Camera2 round-video implementation. */
+/** Configures round-video recording. */
 public class RoundVideoSettingsActivity extends BaseFragment {
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_CHECK = 1;
@@ -36,23 +35,22 @@ public class RoundVideoSettingsActivity extends BaseFragment {
     private static final int TYPE_INFO = 3;
 
     private static final int ROW_GENERAL_HEADER = 0;
-    private static final int ROW_ENABLED = 1;
-    private static final int ROW_OUTPUT_RESOLUTION = 2;
-    private static final int ROW_CAMERA_RESOLUTION = 3;
-    private static final int ROW_FRAME_RATE = 4;
-    private static final int ROW_BITRATE = 5;
-    private static final int ROW_MOTION_PRIORITY = 6;
-    private static final int ROW_STABILIZATION = 7;
-    private static final int ROW_LOW_LIGHT = 8;
-    private static final int ROW_GENERAL_INFO = 9;
-    private static final int ROW_DIAGNOSTICS_HEADER = 10;
-    private static final int ROW_DIAGNOSTICS = 11;
-    private static final int ROW_RESET = 12;
-    private static final int ROW_DIAGNOSTICS_INFO = 13;
-    private static final int ROW_COMPOSITION_HEADER = 14;
-    private static final int ROW_COMPOSITION = 15;
-    private static final int ROW_COMPOSITION_INFO = 16;
-    private static final int ROW_COUNT = BuildConfig.DEBUG_PRIVATE_VERSION ? 17 : 14;
+    private static final int ROW_OUTPUT_RESOLUTION = 1;
+    private static final int ROW_CAMERA_RESOLUTION = 2;
+    private static final int ROW_FRAME_RATE = 3;
+    private static final int ROW_BITRATE = 4;
+    private static final int ROW_MOTION_PRIORITY = 5;
+    private static final int ROW_STABILIZATION = 6;
+    private static final int ROW_LOW_LIGHT = 7;
+    private static final int ROW_GENERAL_INFO = 8;
+    private static final int ROW_DIAGNOSTICS_HEADER = 9;
+    private static final int ROW_DIAGNOSTICS = 10;
+    private static final int ROW_RESET = 11;
+    private static final int ROW_DIAGNOSTICS_INFO = 12;
+    private static final int ROW_COMPOSITION_HEADER = 13;
+    private static final int ROW_COMPOSITION = 14;
+    private static final int ROW_COMPOSITION_INFO = 15;
+    private static final int ROW_COUNT = BuildConfig.DEBUG_PRIVATE_VERSION ? 16 : 13;
 
     private RecyclerListView listView;
     private ListAdapter adapter;
@@ -105,11 +103,6 @@ public class RoundVideoSettingsActivity extends BaseFragment {
     }
 
     private void onRowClicked(int position) {
-        if (position == ROW_ENABLED) {
-            SharedSettings.roundVideoCamera2Enabled.set(!InstantCameraViewBase.isCamera2Enabled(currentAccount));
-            adapter.notifyDataSetChanged();
-            return;
-        }
         if (position == ROW_DIAGNOSTICS) {
             presentFragment(new RoundVideoDiagnosticsActivity());
             return;
@@ -129,9 +122,6 @@ public class RoundVideoSettingsActivity extends BaseFragment {
             if (button instanceof android.widget.TextView) {
                 ((android.widget.TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
             }
-            return;
-        }
-        if (!InstantCameraViewBase.isCamera2Enabled(currentAccount)) {
             return;
         }
         if (position == ROW_OUTPUT_RESOLUTION) {
@@ -250,13 +240,9 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            if (position == ROW_ENABLED || position == ROW_DIAGNOSTICS || position == ROW_RESET) {
-                return true;
-            }
-            if (!InstantCameraViewBase.isCamera2Enabled(currentAccount)) {
-                return false;
-            }
-            return position == ROW_OUTPUT_RESOLUTION
+            return position == ROW_DIAGNOSTICS
+                    || position == ROW_RESET
+                    || position == ROW_OUTPUT_RESOLUTION
                     || position == ROW_CAMERA_RESOLUTION
                     || position == ROW_FRAME_RATE
                     || position == ROW_BITRATE
@@ -290,7 +276,6 @@ public class RoundVideoSettingsActivity extends BaseFragment {
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            boolean enabled = InstantCameraViewBase.isCamera2Enabled(currentAccount);
             if (holder.getItemViewType() == TYPE_HEADER) {
                 HeaderCell cell = (HeaderCell) holder.itemView;
                 cell.setText(position == ROW_GENERAL_HEADER
@@ -300,14 +285,8 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                         : LocaleController.getString(R.string.RoundVideoComposition));
             } else if (holder.getItemViewType() == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
-                cell.setEnabled(position == ROW_ENABLED || enabled);
-                if (position == ROW_ENABLED) {
-                    cell.setTextAndCheck(
-                            LocaleController.getString(R.string.RoundVideoUseNewRecorder),
-                            enabled,
-                            false
-                    );
-                } else if (position == ROW_LOW_LIGHT) {
+                cell.setEnabled(true);
+                if (position == ROW_LOW_LIGHT) {
                     cell.setTextAndValueAndCheck(
                             LocaleController.getString(R.string.RoundVideoLowLightBoost),
                             LocaleController.getString(R.string.RoundVideoLowLightBoostInfo),
@@ -332,7 +311,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                 }
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                cell.setEnabled(enabled || position == ROW_DIAGNOSTICS || position == ROW_RESET);
+                cell.setEnabled(true);
                 cell.setTextColor(Theme.getColor(position == ROW_RESET
                         ? Theme.key_text_RedRegular
                         : Theme.key_windowBackgroundWhiteBlackText));
@@ -388,8 +367,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                     || position == ROW_COMPOSITION_HEADER) {
                 return TYPE_HEADER;
             }
-            if (position == ROW_ENABLED
-                    || position == ROW_LOW_LIGHT
+            if (position == ROW_LOW_LIGHT
                     || position == ROW_STABILIZATION
                     || position == ROW_COMPOSITION) {
                 return TYPE_CHECK;
