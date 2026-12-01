@@ -12010,6 +12010,8 @@
     <string name="TgPlusRouteOnDeviceLong">Always on-device</string>
     <string name="TgPlusRouteTelegramLong">Telegram only (stock behavior)</string>
     <string name="TgPlusDictationButton">Dictation button in the message field</string>
+    <string name="TgPlusSpeechSettingsMoved">Speech models and engine</string>
+    <string name="TgPlusSpeechSettingsMovedInfo">The speech model settings have moved to Settings → Chat Settings → Transcription. Tap above to open them.</string>
     <string name="TgPlusSpeechEngine">Speech engine</string>
     <string name="TgPlusSpeechEngineParakeet">Parakeet</string>
     <string name="TgPlusSpeechEngineParakeetInfo">Most accurate. 25 European languages. Text appears when you pause. %1$s download.</string>

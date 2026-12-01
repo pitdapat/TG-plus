@@ -13,7 +13,7 @@ This is a source-level feature inventory, not a promise that every feature has b
 - **Dictation through Telegram's own controls:** Telegram 13.4.0's dictation (slide to "→A" while holding the mic, the mic in chats without voice messages, and the live transcript of a locked voice recording) runs on our own on-device models, so it works without Telegram's server enabling it. Enhance (AI clean-up) still runs on Telegram's server.
 - **Speech engine choice:** Settings → Chat Settings → Transcription offers three engines. **Parakeet** (default, most accurate, 25 European languages) shows the text at each pause. **Nemotron** (NVIDIA Nemotron 3.5 Streaming, about 28 languages including Chinese) shows words as you speak and settles them at each pause; it is a ~475 MB download. Only one of the two is kept on the phone: switching asks to delete the other one, then downloads and uses the new one. **Telegram** is only offered when Telegram enables it for your account; call, story and video captions only work with it. Neither local model understands Malay. Voice messages and round videos are transcribed on the phone with either model.
 - **Separate dictation button (optional):** the older Telegram Plus hold-to-dictate button is hidden by default and can be turned on in Telegram Plus settings.
-- **Speech model management:** Download or remove the model and manage related options from Telegram Plus settings. Model size, available memory and device performance affect usability.
+- **Speech model management:** Download, switch or remove the model in Settings → Chat Settings → Transcription (Telegram Plus settings links there). Model size, available memory and device performance affect usability.
 
 ### Translation
 
