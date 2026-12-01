@@ -231,54 +231,19 @@ final class LocalAsr {
      * {@code progress} gets the text so far at each pause. Null if it failed (model missing, low memory…).
      */
     static String streamFloat(float[] samples, boolean[] cancelled, PieceListener progress) {
-        final NemotronEngine.Stream stream;
         try {
-            stream = NemotronEngine.getInstance().open(null);
+            return NemotronEngine.transcribe(samples, cancelled, progress == null ? null : progress::onPiece);
         } catch (NemotronEngine.EngineException e) {
             Log.e(TAG, "nemotron: " + e.getMessage());
             return null;
         }
-        final StringBuilder text = new StringBuilder();
-        try {
-            final int step = SAMPLE_RATE; // a second at a time
-            for (int i = 0; i < samples.length; i += step) {
-                if (cancelled != null && cancelled[0]) return null;
-                final int n = Math.min(step, samples.length - i);
-                final float[] piece = new float[n];
-                System.arraycopy(samples, i, piece, 0, n);
-                stream.accept(piece);
-                final String done = stream.takeEndpoint();
-                if (done != null && !done.isEmpty()) {
-                    append(text, done);
-                    if (progress != null) progress.onPiece(text.toString());
-                }
-            }
-            append(text, stream.finish());
-            return text.toString();
-        } finally {
-            stream.close();
-        }
     }
 
-    /** {@code more} after {@code text}: with a space, except between two CJK characters (Chinese, Japanese). */
     static void append(StringBuilder text, String more) {
-        if (more == null || more.isEmpty()) return;
-        if (text.length() > 0 && !joinsWithoutSpace(text.charAt(text.length() - 1), more.charAt(0))) text.append(' ');
-        text.append(more);
+        org.telegram.messenger.tgplus.asr.TextJoin.append(text, more);
     }
 
-    /** No space between {@code a} and {@code b}: both are CJK (ideographs, kana, CJK punctuation). */
     static boolean joinsWithoutSpace(char a, char b) {
-        return isCjk(a) && isCjk(b);
-    }
-
-    private static boolean isCjk(char c) {
-        final Character.UnicodeBlock b = Character.UnicodeBlock.of(c);
-        return b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS
-            || b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A
-            || b == Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION
-            || b == Character.UnicodeBlock.HIRAGANA
-            || b == Character.UnicodeBlock.KATAKANA
-            || b == Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS;
+        return org.telegram.messenger.tgplus.asr.TextJoin.joinsWithoutSpace(a, b);
     }
 }

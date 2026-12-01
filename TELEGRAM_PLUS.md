@@ -74,9 +74,9 @@ endpoint (0.8 s of silence). Its language is detected unless one is picked in th
 menu (`Route.picked`). Both engines live in `ui/Dictation/LocalAsr.java`; the download and install code
 (`ParakeetModelManager`, now per `ModelPackage`) is shared. Only one local model is kept: `SpeechSettingsActivity.switchEngine`
 asks before deleting the other one, `LocalAsr.Engine.download` deletes it before downloading, and the
-Telegram Plus settings' Parakeet download goes through the same switch. With Nemotron in use,
-`TgPlusVoiceTranscriber.useOnDevice` steps aside (it runs on Parakeet) and Telegram's on-device voice
-path transcribes on Nemotron. tinylid is not used with our models, and call, story and video
+Telegram Plus settings' Parakeet download goes through the same switch. With Nemotron in use, voice messages go
+through Telegram's on-device path (on Nemotron), and round videos, which that path doesn't handle, stay
+on `TgPlusVoiceTranscriber`, which then streams them through `NemotronEngine.transcribe`. tinylid is not used with our models, and call, story and video
 captions (`DictationAsr.isCaptionsAvailable`, `LiveCaptions.isAvailable`, `Stream.open`) stay on
 tinyasr. The engine radio is in the Transcription settings; Telegram's engine can only be picked
 when the server offers it. The older Telegram Plus dictation button is hidden by default

@@ -11,6 +11,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.tgplus.asr.AsrEngine;
 import org.telegram.messenger.tgplus.asr.AudioChunker;
+import org.telegram.messenger.tgplus.asr.NemotronEngine;
+import org.telegram.messenger.tgplus.asr.ParakeetModelManager;
 import org.telegram.messenger.tgplus.asr.DictationAudio;
 import org.telegram.messenger.tgplus.asr.ParakeetEngine;
 import org.telegram.messenger.tgplus.asr.TranscriptionRouting;
@@ -41,8 +43,9 @@ public final class TgPlusVoiceTranscriber {
     /** True if this voice message is transcribed on the phone under the current setting. */
     public static boolean useOnDevice(MessageObject message) {
         if (message == null || message.messageOwner == null || !(message.isVoice() || message.isRoundVideo())) return false;
-        // Runs on Parakeet; with Nemotron as the engine (one model at a time), Telegram's on-device path uses it instead.
-        if (TgPlusSettings.SPEECH_ENGINE_NEMOTRON.equals(org.telegram.ui.Dictation.DictationAsr.engineInUse())) return false;
+        // With Nemotron as the engine, Telegram's own on-device path transcribes voice messages on it; round videos
+        // (which that path doesn't handle) stay here and run on Nemotron too.
+        if (message.isVoice() && usesNemotron()) return false;
         boolean premium = UserConfig.getInstance(message.currentAccount).isPremium();
         return TranscriptionRouting.useOnDevice(TgPlusSettings.getTranscriptionRoute(), premium);
     }
@@ -53,10 +56,20 @@ public final class TgPlusVoiceTranscriber {
             && message.messageOwner.voiceTranscription != null && !message.messageOwner.voiceTranscription.isEmpty();
     }
 
+    /** Nemotron is the speech engine (one model at a time: Parakeet isn't on the phone then). */
+    private static boolean usesNemotron() {
+        return TgPlusSettings.SPEECH_ENGINE_NEMOTRON.equals(org.telegram.ui.Dictation.DictationAsr.engineInUse());
+    }
+
     public static void transcribe(MessageObject message, Callback callback) {
         final long start = SystemClock.elapsedRealtime();
         AsrEngine.Status status = ParakeetEngine.getInstance().getStatus();
-        if (!status.isReady()) {
+        if (usesNemotron()) {
+            if (!ParakeetModelManager.nemotron().isInstalled()) {
+                finish(ACTION_VOICE_NOTE, callback, start, 0, 0, null, "MODEL_MISSING");
+                return;
+            }
+        } else if (!status.isReady()) {
             finish(ACTION_VOICE_NOTE, callback, start, 0, 0, null, status.state == AsrEngine.State.ERROR ? status.code : "MODEL_MISSING");
             return;
         }
@@ -177,6 +190,20 @@ public final class TgPlusVoiceTranscriber {
         }
         final float[] samples = DictationAudio.prepare(pcm, pcm.length, SAMPLE_RATE).samples;
         final long audioMs = pcm.length * 1000L / SAMPLE_RATE;
+        if (usesNemotron()) { // streamed through Nemotron in one go (it takes long recordings by itself)
+            new Thread(() -> {
+                String text = null, error = null;
+                try {
+                    text = NemotronEngine.transcribe(samples, null, null);
+                } catch (NemotronEngine.EngineException e) {
+                    error = e.code;
+                } catch (Throwable t) {
+                    error = "ENGINE";
+                }
+                finish(ACTION_VOICE_NOTE, callback, start, audioMs, 1, text, text == null && error == null ? "ENGINE" : error);
+            }, "NemotronFile").start();
+            return;
+        }
         final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE);
         final List<String> texts = new ArrayList<>();
         AndroidUtilities.runOnUIThread(() -> recognizeChunk(ACTION_VOICE_NOTE, samples, chunks, 0, texts, callback, start, audioMs));

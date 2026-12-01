@@ -102,6 +102,38 @@ public final class NemotronEngine {
         }
     }
 
+    /** Text so far, at each pause of a recording being transcribed. */
+    public interface Progress {
+        void onText(String textSoFar);
+    }
+
+    /**
+     * On a background thread: a whole recording (16 kHz samples, -1..1) through a stream, as fast as it decodes; null
+     * if cancelled. {@code progress} (on this thread) gets the text so far at each pause.
+     */
+    public static String transcribe(float[] samples, boolean[] cancelled, Progress progress) throws EngineException {
+        final Stream stream = getInstance().open(null);
+        final StringBuilder text = new StringBuilder();
+        try {
+            for (int i = 0; i < samples.length; i += SAMPLE_RATE) { // a second at a time
+                if (cancelled != null && cancelled[0]) return null;
+                final int n = Math.min(SAMPLE_RATE, samples.length - i);
+                final float[] piece = new float[n];
+                System.arraycopy(samples, i, piece, 0, n);
+                stream.accept(piece);
+                final String done = stream.takeEndpoint();
+                if (done != null && !done.isEmpty()) {
+                    TextJoin.append(text, done);
+                    if (progress != null) progress.onText(text.toString());
+                }
+            }
+            TextJoin.append(text, stream.finish());
+            return text.toString();
+        } finally {
+            stream.close();
+        }
+    }
+
     /** Frees the model's memory (deleted, or the app needs it); open streams keep it until they close. */
     public void release() {
         synchronized (lock) {
