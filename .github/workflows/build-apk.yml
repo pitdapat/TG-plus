@@ -209,10 +209,11 @@ jobs:
             echo "apk_name=$apk_name"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Set up Gradle 8.13
+      # No gradle-version: the build runs the built ref's own wrapper (./gradlew), so the Gradle
+      # version always matches that ref's Android Gradle Plugin (Gradle 9 since Telegram 13.4.0).
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
         with:
-          gradle-version: '8.13'
           # Caches downloaded dependencies, transforms and the build cache.
           # Every branch may write so feature branches stay fast.
           cache-read-only: false
@@ -247,7 +248,7 @@ jobs:
 
       - name: Compile standalone ARM64 APK
         run: >-
-          gradle :TMessagesProj_AppStandalone:assembleAfatDebug
+          ./gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
           --no-daemon --parallel --max-workers=4 --build-cache
           -PRELEASE_STORE_PASSWORD=unused
           -PRELEASE_KEY_PASSWORD=unused

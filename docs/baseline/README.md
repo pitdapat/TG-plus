@@ -1,5 +1,9 @@
 # Telegram Plus — stock Telegram UI, camera backend changes
 
+> Historical notes. Telegram 13.4.0 removed the older recorder (`InstantCameraView`,
+> `Camera2Session`), so the items below about touch-down warmup and Camera2Session
+> no longer apply; see TELEGRAM_PLUS.md.
+
 This project changes the real Telegram Android round-video recorder. The recording
 screens, gesture, camera switch, preview, trimming and sending UI remain upstream.
 There is no HQ toggle, custom camera panel, or extra API setup screen.

@@ -11,6 +11,7 @@ This is a source-level feature inventory, not a promise that every feature has b
 - **Voice and round-video transcription:** Transcribe supported messages on-device using the Parakeet speech model, or use Telegram's server transcription according to your account and the chosen routing setting. The on-device model must be downloaded separately.
 - **Transcribe again:** Re-run on-device transcription for an existing voice message or round video when the on-device route is selected.
 - **Hold-to-dictate:** Record speech using the dictation control and insert the recognized text into the message composer for editing. Releasing the control does not send the message.
+- **Telegram's own speech features:** Telegram 13.4.0 adds its own on-device dictation and transcription (Speech settings), shown only where Telegram's server enables them for the account. They work alongside the features above; when the on-device (Parakeet) route is selected, it handles the Transcribe button.
 - **Speech model management:** Download or remove the model and manage related options from Telegram Plus settings. Model size, available memory and device performance affect usability.
 
 ### Translation
@@ -20,7 +21,7 @@ This is a source-level feature inventory, not a promise that every feature has b
 
 ### Round-video camera
 
-- **Faster startup approach:** The standard Camera2 recorder can prepare the front camera on touch-down and reveal the preview when a frame is ready.
+- **Faster startup approach:** The round-video recorder reveals the preview as soon as the first camera frame is ready. (Touch-down camera warmup belonged to Telegram's older recorder, which Telegram removed in 13.4.0.)
 - **Camera switching:** Switches use cuts rather than the stock blending transition, with the previous frame held while the new camera becomes ready.
 - **Recording choices:** Prefer a fixed 30 FPS range when supported, use at least 2 Mbps where applicable, and request supported stabilization. Wider default zoom is used only where the device advertises support.
 - Actual startup speed, frame rate, image quality, stabilization and behavior vary by device and lighting; some camera changes need real-device validation. See the [original baseline notes](docs/baseline/README.md) for details and limitations.

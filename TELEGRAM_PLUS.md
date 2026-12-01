@@ -42,6 +42,21 @@ dual-camera failure, motion priority and low-light exposure control with shadow
 lift, the first-preview-frame callback, stabilization fallback, the steady 30 FPS
 range rule and the fallback to a neighbouring tier when a stream would zoom in.
 
+The 13.4.0 (7371) integration merges upstream commit
+`378037ad3` (13.3.0, 13.3.1 and 13.4.0). Upstream moved the build to Gradle 9.9.2 and
+Android Gradle Plugin 9.5.2 with Java 17, media3 as an included build and app-module
+version codes in `TelegramBuildAppPlugin`; the build workflow now runs the built ref's
+own `./gradlew`. `android.defaults.buildfeatures.buildconfig` is removed from
+`gradle.properties` because AGP 9 rejects it. Upstream deleted the older round-video
+recorder (`InstantCameraView`, `Camera2Session`); we follow that, so the "use Camera2
+recorder" toggle, touch-down camera warmup and the old recorder's stream selector are
+gone, while all our changes to the current recorder (`InstantCameraView2`,
+`RoundVideoCameraController`) remain. Upstream's new on-device dictation and voice
+transcription (`org.telegram.ui.Dictation`) live alongside ours: our dictation button
+and Parakeet route stay, and when the Parakeet route is selected it takes the
+Transcribe button before upstream's local transcription. Passkeys stay disabled
+(`SUPPORTS_PASSKEYS = false`), as upstream requires for forks.
+
 ### ColorOS grouped-notification banners (upstream PR #2251)
 
 Upstream PR #2251 (open, not yet merged upstream) is applied as an exception to the
