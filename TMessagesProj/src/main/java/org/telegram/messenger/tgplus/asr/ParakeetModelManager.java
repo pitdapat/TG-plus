@@ -210,6 +210,11 @@ public final class ParakeetModelManager {
 
     /** Deletes the model and any partial download; frees the memory it uses if loaded. */
     public void delete() {
+        delete(null);
+    }
+
+    /** {@link #delete()}, then {@code done} on the UI thread once the files are gone. */
+    public void delete(Runnable done) {
         cancelled.set(true);
         releaseEngine.run();
         queue.postRunnable(() -> {
@@ -223,6 +228,7 @@ public final class ParakeetModelManager {
             running = false;
             TgPlusDiagnostics.log(DiagnosticsLog.event("speech", "delete").ok().tag("model", pkg.id).build());
             setState(State.MISSING, 0, true);
+            if (done != null) AndroidUtilities.runOnUIThread(done);
         });
     }
 

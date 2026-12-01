@@ -80,8 +80,20 @@ final class LocalAsr {
             return nemotron ? NemotronEngine.getInstance().isLoaded() : ParakeetEngine.getInstance().isLoaded();
         }
 
-        /** Asked for by hand (the speech settings' Download): on any network, like Telegram's own manual downloads. */
+        /** Asked for by hand (the speech settings' Download): on any network, like Telegram's own manual downloads.
+         *  Only one of our models is kept: the other one (there or downloading) goes first — switching engines asked. */
         void download() {
+            final Engine other = this == PARAKEET ? NEMOTRON : PARAKEET;
+            if (other.isInstalled() || other.isDownloading() || other.manager().partialBytes() > 0) {
+                Log.d(TAG, id + ": deleting " + other.id + " first (one model at a time)");
+                other.manager().delete(this::startDownload); // its space is free before ours is checked
+                other.installedCheckedAt = 0;
+                return;
+            }
+            startDownload();
+        }
+
+        private void startDownload() {
             final ParakeetModelManager manager = manager();
             String code = manager.start(false);
             if (ParakeetModelManager.ERROR_WIFI_REQUIRED.equals(code)) code = manager.start(true);

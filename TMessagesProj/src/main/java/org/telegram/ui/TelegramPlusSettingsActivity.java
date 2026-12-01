@@ -213,6 +213,16 @@ public class TelegramPlusSettingsActivity extends UniversalFragment {
     }
 
     private void startModelDownload(boolean allowMetered) {
+        // [TGPLUS-PARAKEET] one speech model at a time: with Nemotron there, switching asks to delete it first
+        final ParakeetModelManager nemotron = ParakeetModelManager.nemotron();
+        if (TgPlusSettings.SPEECH_ENGINE_NEMOTRON.equals(org.telegram.ui.Dictation.DictationAsr.engineInUse())
+                || nemotron.isInstalled() || nemotron.state() == ParakeetModelManager.State.DOWNLOADING
+                || nemotron.state() == ParakeetModelManager.State.UNPACKING || nemotron.partialBytes() > 0) {
+            org.telegram.ui.Dictation.SpeechSettingsActivity.switchEngine(this, TgPlusSettings.SPEECH_ENGINE_PARAKEET, () -> {
+                if (listView != null) listView.adapter.update(true);
+            });
+            return;
+        }
         String error = ParakeetModelManager.getInstance().start(allowMetered);
         if (ParakeetModelManager.ERROR_WIFI_REQUIRED.equals(error)) {
             if (getParentActivity() == null) return;

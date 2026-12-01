@@ -41,6 +41,8 @@ public final class TgPlusVoiceTranscriber {
     /** True if this voice message is transcribed on the phone under the current setting. */
     public static boolean useOnDevice(MessageObject message) {
         if (message == null || message.messageOwner == null || !(message.isVoice() || message.isRoundVideo())) return false;
+        // Runs on Parakeet; with Nemotron as the engine (one model at a time), Telegram's on-device path uses it instead.
+        if (TgPlusSettings.SPEECH_ENGINE_NEMOTRON.equals(org.telegram.ui.Dictation.DictationAsr.engineInUse())) return false;
         boolean premium = UserConfig.getInstance(message.currentAccount).isPremium();
         return TranscriptionRouting.useOnDevice(TgPlusSettings.getTranscriptionRoute(), premium);
     }
