@@ -24,7 +24,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Downloads, unpacks, verifies and deletes the Parakeet model on the phone, and reports progress.
+ * Downloads, unpacks, verifies and deletes an on-device speech model on the phone, and reports progress: Parakeet
+ * ({@link #getInstance()}) or Nemotron ({@link #nemotron()}), one instance per model package.
  *
  * The model lives in the app's private files folder (not the cache, which Android may clear) and is excluded
  * from backups. Downloads resume after an interruption. Only timings, sizes and error codes go to diagnostics.
@@ -56,19 +57,37 @@ public final class ParakeetModelManager {
     private static final long NOTIFY_INTERVAL_MS = 300;
 
     private static volatile ParakeetModelManager instance;
+    private static volatile ParakeetModelManager nemotronInstance;
 
+    /** The Parakeet model's manager. */
     public static ParakeetModelManager getInstance() {
         ParakeetModelManager local = instance;
         if (local == null) {
             synchronized (ParakeetModelManager.class) {
                 local = instance;
-                if (local == null) instance = local = new ParakeetModelManager();
+                if (local == null) instance = local = new ParakeetModelManager(ParakeetModel.PACKAGE, "tgplusModel",
+                    () -> ParakeetEngine.getInstance().release());
             }
         }
         return local;
     }
 
-    private final DispatchQueue queue = new DispatchQueue("tgplusModel");
+    /** The Nemotron streaming model's manager. */
+    public static ParakeetModelManager nemotron() {
+        ParakeetModelManager local = nemotronInstance;
+        if (local == null) {
+            synchronized (ParakeetModelManager.class) {
+                local = nemotronInstance;
+                if (local == null) nemotronInstance = local = new ParakeetModelManager(NemotronModel.PACKAGE, "tgplusModelNemotron",
+                    () -> NemotronEngine.getInstance().release());
+            }
+        }
+        return local;
+    }
+
+    private final ModelPackage pkg;
+    private final Runnable releaseEngine;
+    private final DispatchQueue queue;
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean cancelled = new AtomicBoolean();
 
@@ -80,8 +99,15 @@ public final class ParakeetModelManager {
     private long lastNotify;
     private int lastPercent = -1;
 
-    private ParakeetModelManager() {
+    private ParakeetModelManager(ModelPackage pkg, String queueName, Runnable releaseEngine) {
+        this.pkg = pkg;
+        this.releaseEngine = releaseEngine;
+        this.queue = new DispatchQueue(queueName);
         state = isInstalled() ? State.READY : State.MISSING;
+    }
+
+    public ModelPackage modelPackage() {
+        return pkg;
     }
 
     // Locations.
@@ -91,21 +117,21 @@ public final class ParakeetModelManager {
     }
 
     public File dir() {
-        return new File(base(), ParakeetModel.ID);
+        return new File(base(), pkg.id);
     }
 
     private File archiveFile() {
-        return new File(base(), ParakeetModel.ARCHIVE_NAME);
+        return new File(base(), pkg.archiveName);
     }
 
     private File partFile() {
-        return new File(base(), ParakeetModel.ARCHIVE_NAME + ".part");
+        return new File(base(), pkg.archiveName + ".part");
     }
 
     // State.
 
     public boolean isInstalled() {
-        return ModelInstaller.isInstalled(dir(), ParakeetModel.FILES);
+        return ModelInstaller.isInstalled(dir(), pkg.files);
     }
 
     /** Current state; checks the disk again when nothing is running, so files deleted by the user are noticed. */
@@ -139,7 +165,7 @@ public final class ParakeetModelManager {
     }
 
     public long installedBytes() {
-        return isInstalled() ? ParakeetModel.installedBytes() : 0;
+        return isInstalled() ? pkg.installedBytes() : 0;
     }
 
     public void addListener(Listener listener) {
@@ -161,7 +187,7 @@ public final class ParakeetModelManager {
         Context context = ApplicationLoader.applicationContext;
         if (!ApplicationLoader.isNetworkOnline()) return ERROR_OFFLINE;
         if (TgPlusSettings.isModelWifiOnly() && !allowMetered && isMetered(context)) return ERROR_WIFI_REQUIRED;
-        long need = ParakeetModel.requiredFreeBytes() - partialBytes();
+        long need = pkg.requiredFreeBytes() - partialBytes();
         long free = context.getFilesDir().getUsableSpace();
         if (free < need) {
             TgPlusDiagnostics.log(DiagnosticsLog.event("speech", "download").fail(ERROR_NO_SPACE)
@@ -184,19 +210,25 @@ public final class ParakeetModelManager {
 
     /** Deletes the model and any partial download; frees the memory it uses if loaded. */
     public void delete() {
+        delete(null);
+    }
+
+    /** {@link #delete()}, then {@code done} on the UI thread once the files are gone. */
+    public void delete(Runnable done) {
         cancelled.set(true);
-        ParakeetEngine.getInstance().release();
+        releaseEngine.run();
         queue.postRunnable(() -> {
             ModelInstaller.deleteRecursively(dir());
-            ModelInstaller.deleteRecursively(new File(base(), ParakeetModel.ID + ".tmp"));
-            ModelInstaller.deleteRecursively(new File(base(), ParakeetModel.ID + ".old"));
+            ModelInstaller.deleteRecursively(new File(base(), pkg.id + ".tmp"));
+            ModelInstaller.deleteRecursively(new File(base(), pkg.id + ".old"));
             partFile().delete();
             archiveFile().delete();
             error = null;
             errorDetail = null;
             running = false;
-            TgPlusDiagnostics.log(DiagnosticsLog.event("speech", "delete").ok().build());
+            TgPlusDiagnostics.log(DiagnosticsLog.event("speech", "delete").ok().tag("model", pkg.id).build());
             setState(State.MISSING, 0, true);
+            if (done != null) AndroidUtilities.runOnUIThread(done);
         });
     }
 
@@ -206,7 +238,7 @@ public final class ParakeetModelManager {
             long start = SystemClock.elapsedRealtime();
             String result;
             try {
-                result = ModelInstaller.verifyAll(dir(), ParakeetModel.FILES);
+                result = ModelInstaller.verifyAll(dir(), pkg.files);
             } catch (IOException e) {
                 result = code(e);
             }
@@ -225,23 +257,23 @@ public final class ParakeetModelManager {
         try {
             ResumableDownloader downloader = new ResumableDownloader();
             File archive = archiveFile();
-            downloader.download(ParakeetModel.ARCHIVE_URL, partFile(), archive, ParakeetModel.ARCHIVE_BYTES,
-                ParakeetModel.ARCHIVE_SHA256, cancelled::get, (done, total) -> progress(State.DOWNLOADING, done, total));
+            downloader.download(pkg.archiveUrl, partFile(), archive, pkg.archiveBytes,
+                pkg.archiveSha256, cancelled::get, (done, total) -> progress(State.DOWNLOADING, done, total));
             final long downloadMs = SystemClock.elapsedRealtime() - start;
             TgPlusDiagnostics.log(DiagnosticsLog.event("speech", "download").ok().duration(downloadMs)
-                .num("mb", ParakeetModel.ARCHIVE_BYTES >> 20)
+                .num("mb", pkg.archiveBytes >> 20).tag("model", pkg.id)
                 .num("resumed_mb", downloader.resumedFrom >> 20)
                 .flag("metered", metered).build());
 
             setState(State.UNPACKING, 0, true);
             final long unpackStart = SystemClock.elapsedRealtime();
             try (InputStream in = new BZip2CompressorInputStream(new BufferedInputStream(new FileInputStream(archive), 1 << 20))) {
-                ModelInstaller.install(in, dir(), ParakeetModel.FILES, ParakeetModel.ID, cancelled::get,
+                ModelInstaller.install(in, dir(), pkg.files, pkg.id, cancelled::get,
                     (done, total) -> progress(State.UNPACKING, done, total));
             }
             archive.delete();
             TgPlusDiagnostics.log(DiagnosticsLog.event("speech", "unpack").ok()
-                .duration(SystemClock.elapsedRealtime() - unpackStart).num("mb", ParakeetModel.installedBytes() >> 20).build());
+                .duration(SystemClock.elapsedRealtime() - unpackStart).num("mb", pkg.installedBytes() >> 20).build());
             running = false;
             setState(State.READY, 100, true);
             return;

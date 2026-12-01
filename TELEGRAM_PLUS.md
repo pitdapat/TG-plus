@@ -57,6 +57,32 @@ and Parakeet route stay, and when the Parakeet route is selected it takes the
 Transcribe button before upstream's local transcription. Passkeys stay disabled
 (`SUPPORTS_PASSKEYS = false`), as upstream requires for forks.
 
+### Parakeet and Nemotron under Telegram's speech features
+
+Telegram 13.4.0's dictation, live voice transcript and on-device voice transcription all reach the
+engine through `org.telegram.ui.Dictation.DictationAsr`. With the Parakeet engine selected (the
+default, `TgPlusSettings.getSpeechEngine()`), or whenever Telegram's own engine is unavailable,
+`DictationAsr.models()` is the single `ParakeetAsr.MODEL`, so routes, the speech settings' rows,
+downloads and readiness go through `ParakeetAsr`, and `Session` / file transcription run Parakeet
+instead of tinyasr. The visibility gates no longer need the server's `speech_to_text` setting or
+model list. Parakeet is offline, so live dictation is cut into phrases at pauses
+(`tgplus.asr.PauseSegmenter`, tested in `tests/telegram-plus/PauseSegmenterTest.java`) and each
+phrase is recognized when it ends. A second local engine, Nemotron 3.5 ASR Streaming
+(`tgplus.asr.NemotronModel` / `NemotronEngine`, sherpa-onnx `OnlineRecognizer`, 560 ms chunks), streams
+instead: the utterance in progress is the session's partial (a draft) and is committed at each
+endpoint (0.8 s of silence). Its language is detected unless one is picked in the dictation's language
+menu (`Route.picked`). Both engines live in `ui/Dictation/LocalAsr.java`; the download and install code
+(`ParakeetModelManager`, now per `ModelPackage`) is shared. Only one local model is kept: `SpeechSettingsActivity.switchEngine`
+asks before deleting the other one, `LocalAsr.Engine.download` deletes it before downloading, and the
+Telegram Plus settings' Parakeet download goes through the same switch. With Nemotron in use, voice messages go
+through Telegram's on-device path (on Nemotron), and round videos, which that path doesn't handle, stay
+on `TgPlusVoiceTranscriber`, which then streams them through `NemotronEngine.transcribe`. tinylid is not used with our models, and call, story and video
+captions (`DictationAsr.isCaptionsAvailable`, `LiveCaptions.isAvailable`, `Stream.open`) stay on
+tinyasr. The engine radio is in the Transcription settings; Telegram's engine can only be picked
+when the server offers it. The older Telegram Plus dictation button is hidden by default
+(`dictation_button_shown`). Our transcription route (`TgPlusVoiceTranscriber.useOnDevice`) still
+takes the Transcribe button first when it applies.
+
 ### ColorOS grouped-notification banners (upstream PR #2251)
 
 Upstream PR #2251 (open, not yet merged upstream) is applied as an exception to the

@@ -195,6 +195,13 @@ public class DictationRecognizer {
     // ---------------------------------------------------------------- tinyasr
 
     private void startAsr() {
+        if (DictationAsr.isLocalModel(route.model)) { // [TGPLUS-PARAKEET] our models pick the language themselves: no tinylid
+            asrLid = false;
+            shownLanguage(DictationAsr.AUTO_LANGUAGE); // the pill says Auto-Detect, not "Detecting…" forever
+            Log.d(TAG, "local route: " + route);
+            runAsr(route);
+            return;
+        }
         asrLid = DictationAsr.isAutoDetect();
         if (asrLid) {
             DictationLid.ensureForAsr(context);
@@ -225,7 +232,8 @@ public class DictationRecognizer {
                 asrText = DictationAsr.concat(committed, partial, join);
                 if (!asrText.trim().isEmpty()) { // words in it: the language heard — the engine's own switch, else the route's
                     final String heard = asr != null ? asr.heardLanguage() : null;
-                    shownLanguage(heard != null ? heard : r.first());
+                    // [TGPLUS-PARAKEET] it doesn't say which language it heard: no language shown rather than a guess
+                    shownLanguage(heard != null ? heard : DictationAsr.isLocalModel(r.model) && !r.picked ? null : r.first());
                 }
                 // [DICT-DRAFT] final: the committed text and the second pass's open words; the streaming tail after them isn't
                 final int stable = openLen <= 0 ? committed.length() : DictationAsr.concat(committed, partial.substring(0, openLen), join).length();
@@ -245,7 +253,9 @@ public class DictationRecognizer {
         asrLid = false;
         handler.removeCallbacks(asrLidTick);
         shownLanguage(lang);
-        runAsr(new DictationAsr.Route(m, lang, candidates));
+        final DictationAsr.Route picked = new DictationAsr.Route(m, lang, candidates);
+        picked.picked = true; // [TGPLUS-NEMOTRON] Nemotron is told the language from now on
+        runAsr(picked);
     }
 
     private String shownLanguage;

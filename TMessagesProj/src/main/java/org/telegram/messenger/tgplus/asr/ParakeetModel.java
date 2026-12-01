@@ -60,6 +60,9 @@ public final class ParakeetModel {
 
     public static final List<Entry> FILES = Collections.unmodifiableList(Arrays.asList(ENCODER, DECODER, JOINER, TOKENS, SAMPLE));
 
+    public static final ModelPackage PACKAGE = new ModelPackage(ID, DISPLAY_NAME, ARCHIVE_URL, ARCHIVE_NAME, ARCHIVE_BYTES,
+        ARCHIVE_SHA256, FILES);
+
     /** Written after every file has been verified; a folder without it is not trusted. */
     public static final String MARKER_NAME = ".verified";
 

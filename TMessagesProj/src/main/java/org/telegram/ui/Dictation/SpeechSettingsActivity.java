@@ -71,6 +71,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
     private static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
+    private static final int ID_ENGINE_PARAKEET = 20, ID_ENGINE_TELEGRAM = 21, ID_ENGINE_NEMOTRON = 22; // [TGPLUS-PARAKEET]
 
     private Row autoRow;
     private Row[] languageRows = new Row[0];
@@ -277,9 +278,26 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
         items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
+        // [TGPLUS-PARAKEET] which engine runs dictation, the live transcript and on-device voice transcription
+        final String engine = DictationAsr.engineInUse();
+        final boolean localEngine = DictationAsr.usesLocalEngine();
+        adapter.whiteSectionStart();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.TgPlusSpeechEngine)));
+        // a caption under each: what it's better at
+        items.add(UItem.asRadio2(ID_ENGINE_PARAKEET, LocaleController.getString(R.string.TgPlusSpeechEngineParakeet),
+                LocaleController.formatString(R.string.TgPlusSpeechEngineParakeetInfo, LocalAsr.PARAKEET.model.size()))
+            .setChecked(org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_PARAKEET.equals(engine)));
+        items.add(UItem.asRadio2(ID_ENGINE_NEMOTRON, LocaleController.getString(R.string.TgPlusSpeechEngineNemotron),
+                LocaleController.formatString(R.string.TgPlusSpeechEngineNemotronInfo, LocalAsr.NEMOTRON.model.size()))
+            .setChecked(org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_NEMOTRON.equals(engine)));
+        items.add(UItem.asRadio2(ID_ENGINE_TELEGRAM, LocaleController.getString(R.string.TgPlusSpeechEngineTelegram),
+                LocaleController.getString(R.string.TgPlusSpeechEngineTelegramInfo))
+            .setChecked(!localEngine));
+        adapter.whiteSectionEnd();
+        items.add(UItem.asShadow(LocaleController.getString(R.string.TgPlusSpeechEngineInfo)));
         adapter.whiteSectionStart();
         items.add(UItem.asHeader(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
-        if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
+        if (autoRow != null && !localEngine) items.add(UItem.asCustom(ID_AUTO, autoRow)); // our models always detect
         for (int i = 0; i < languageRows.length; i++) {
             if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
         }
@@ -299,7 +317,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             s.setBounds(0, 0, dp(18), dp(18));
             cloud.setSpan(new android.text.style.ImageSpan(s, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), cloud.length() - 1, cloud.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!local));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!localEngine));
         adapter.whiteSectionEnd();
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextTranscriptionInfo)));
         if (BuildVars.DEBUG_VERSION || BuildVars.isBetaApp()) {
@@ -319,6 +337,24 @@ public class SpeechSettingsActivity extends UniversalFragment {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
+            case ID_ENGINE_PARAKEET:
+            case ID_ENGINE_NEMOTRON:
+            case ID_ENGINE_TELEGRAM: { // [TGPLUS-PARAKEET]
+                final String picked = item.id == ID_ENGINE_TELEGRAM ? org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_TELEGRAM
+                    : item.id == ID_ENGINE_NEMOTRON ? org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_NEMOTRON
+                    : org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_PARAKEET;
+                if (item.id == ID_ENGINE_TELEGRAM && !DictationAsr.isTelegramEngineAvailable()) {
+                    org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                        LocaleController.getString(R.string.TgPlusSpeechEngineTelegramUnavailable)).show();
+                    return;
+                }
+                if (picked.equals(DictationAsr.engineInUse())) return;
+                switchEngine(this, picked, () -> {
+                    if (getContext() != null) createLanguageRows(getContext()); // the other engine's languages
+                    if (listView != null) listView.adapter.update(true);
+                });
+                return;
+            }
             case ID_TRANSCRIBE_DEVICE:
             case ID_TRANSCRIBE_CLOUD: {
                 final boolean local = item.id == ID_TRANSCRIBE_DEVICE;
@@ -368,6 +404,61 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 return;
         }
         listView.adapter.update(true);
+    }
+
+    /**
+     * [TGPLUS-PARAKEET] Makes {@code engine} the speech engine. Only one of our models is kept on the phone: picking
+     * Parakeet or Nemotron while the other is there (or downloading) asks first, then deletes it; the picked one then
+     * downloads if it isn't there yet (asked too). Telegram's engine leaves our model as it is. {@code done} runs once
+     * switched (not when cancelled).
+     */
+    public static void switchEngine(org.telegram.ui.ActionBar.BaseFragment fragment, String engine, Runnable done) {
+        final String telegram = org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_TELEGRAM;
+        final LocalAsr.Engine target = telegram.equals(engine) ? null
+            : org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_NEMOTRON.equals(engine) ? LocalAsr.NEMOTRON : LocalAsr.PARAKEET;
+        final Runnable apply = () -> {
+            org.telegram.messenger.tgplus.TgPlusSettings.setSpeechEngine(engine);
+            if (target != null) {
+                final LocalAsr.Engine other = target == LocalAsr.PARAKEET ? LocalAsr.NEMOTRON : LocalAsr.PARAKEET;
+                if (!target.isInstalled() && !target.isDownloading()) {
+                    target.download(); // deletes the other one first, then downloads
+                } else if (other.isInstalled() || other.isDownloading() || other.manager().partialBytes() > 0) {
+                    other.delete();
+                }
+            }
+            DictationAsr.notifyChanged(); // the composer's dictation button and the settings follow
+            if (done != null) done.run();
+        };
+        if (target == null || fragment.getParentActivity() == null) {
+            apply.run();
+            return;
+        }
+        final LocalAsr.Engine other = target == LocalAsr.PARAKEET ? LocalAsr.NEMOTRON : LocalAsr.PARAKEET;
+        final boolean replace = other.isInstalled() || other.isDownloading() || other.manager().partialBytes() > 0;
+        final boolean download = !target.isInstalled() && !target.isDownloading();
+        if (!replace && !download) {
+            apply.run();
+            return;
+        }
+        final String targetName = LocaleController.getString(target == LocalAsr.PARAKEET ? R.string.TgPlusSpeechEngineParakeet : R.string.TgPlusSpeechEngineNemotron);
+        final String otherName = LocaleController.getString(other == LocalAsr.PARAKEET ? R.string.TgPlusSpeechEngineParakeet : R.string.TgPlusSpeechEngineNemotron);
+        final String otherSize = AndroidUtilities.formatFileSize(other.isInstalled() ? other.manager().installedBytes() : other.manager().partialBytes());
+        final CharSequence message = replace
+            ? LocaleController.formatString(R.string.TgPlusSpeechEngineSwitchReplace, otherName, otherSize, targetName, target.model.size())
+            : LocaleController.formatString(R.string.TgPlusSpeechEngineSwitchDownload, targetName, target.model.size());
+        final org.telegram.ui.ActionBar.AlertDialog dialog = new org.telegram.ui.ActionBar.AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider())
+            .setTitle(LocaleController.formatString(R.string.TgPlusSpeechEngineSwitchTitle, targetName))
+            .setMessage(message)
+            .setPositiveButton(LocaleController.getString(replace ? R.string.TgPlusSpeechEngineSwitchReplaceButton : R.string.TgPlusDownload), (d, w) -> apply.run())
+            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+            .create();
+        fragment.showDialog(dialog);
+        if (replace) {
+            final View button = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+            if (button instanceof android.widget.TextView) {
+                ((android.widget.TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
+            }
+        }
     }
 
     @Override
@@ -576,6 +667,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
         void onClick() {
             if (!downloaded) {
                 if (!downloading) DictationAsr.download(model);
+            } else if (DictationAsr.isLocalModel(model)) {
+                return; // [TGPLUS-PARAKEET] one model for all its languages, which it picks itself: nothing to switch
             } else if (DictationAsr.isAutoDetect()) {
                 DictationAsr.selectLanguage(lang);
             } else {
