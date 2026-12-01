@@ -1158,6 +1158,9 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     /** A base language as the dictation shows it: with its variant in use when its model has several ("Uzbek (Latin)"). */
     public static String shownName(String lang) {
+        if (DictationAsr.AUTO_LANGUAGE.equals(lang)) { // [TGPLUS-PARAKEET] the engine picks the language itself
+            return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextAutoDetect);
+        }
         final String base = java.util.Locale.forLanguageTag(lang.replace('_', '-')).getLanguage();
         final DictationAsr.Model m = DictationAsr.modelOf(base);
         if (m == null || m.variants(base).length < 2) return languageName(lang);

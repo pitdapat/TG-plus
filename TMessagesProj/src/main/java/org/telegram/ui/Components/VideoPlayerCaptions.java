@@ -94,7 +94,7 @@ public class VideoPlayerCaptions {
      * it's needed). Null: none.
      */
     public void setVideo(int account, StoryCaptions.Source source) {
-        if (source != null && !DictationAsr.isLocalTranscriptionAvailable(account)) source = null;
+        if (source != null && !DictationAsr.isCaptionsAvailable(account)) source = null;
         final String key = source == null ? null : source.key();
         if (TextUtils.equals(key, video)) return;
         stop();

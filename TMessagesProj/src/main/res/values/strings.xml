@@ -12010,6 +12010,11 @@
     <string name="TgPlusRouteOnDeviceLong">Always on-device</string>
     <string name="TgPlusRouteTelegramLong">Telegram only (stock behavior)</string>
     <string name="TgPlusDictationButton">Dictation button in the message field</string>
+    <string name="TgPlusSpeechEngine">Speech engine</string>
+    <string name="TgPlusSpeechEngineParakeet">Parakeet (Telegram Plus)</string>
+    <string name="TgPlusSpeechEngineTelegram">Telegram</string>
+    <string name="TgPlusSpeechEngineInfo">Parakeet runs on this phone and works without Telegram\'s server; it shows the text when you pause. Telegram\'s engine shows words as you speak and supports captions, but is only offered when Telegram enables it for your account.</string>
+    <string name="TgPlusSpeechEngineTelegramUnavailable">Telegram\'s speech engine isn\'t available for your account.</string>
     <string name="TgPlusSpeechModel">Speech model</string>
     <string name="TgPlusSpeechInfo">%1$s runs entirely on this phone; nothing you say leaves it. The transcribe and dictation buttons are not built yet. For now you can download the model and test it in Feature diagnostics. The routing and dictation switches above are saved but have no effect yet.</string>
     <string name="TgPlusTranslation">Translation</string>

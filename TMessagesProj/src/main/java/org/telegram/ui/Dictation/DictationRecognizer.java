@@ -195,6 +195,13 @@ public class DictationRecognizer {
     // ---------------------------------------------------------------- tinyasr
 
     private void startAsr() {
+        if (DictationAsr.isParakeet(route.model)) { // [TGPLUS-PARAKEET] it picks the language itself: no tinylid
+            asrLid = false;
+            shownLanguage(DictationAsr.AUTO_LANGUAGE); // the pill says Auto-Detect, not "Detecting…" forever
+            Log.d(TAG, "parakeet route: " + route);
+            runAsr(route);
+            return;
+        }
         asrLid = DictationAsr.isAutoDetect();
         if (asrLid) {
             DictationLid.ensureForAsr(context);
@@ -225,7 +232,8 @@ public class DictationRecognizer {
                 asrText = DictationAsr.concat(committed, partial, join);
                 if (!asrText.trim().isEmpty()) { // words in it: the language heard — the engine's own switch, else the route's
                     final String heard = asr != null ? asr.heardLanguage() : null;
-                    shownLanguage(heard != null ? heard : r.first());
+                    // [TGPLUS-PARAKEET] it doesn't say which language it heard: no language shown rather than a guess
+                    shownLanguage(heard != null ? heard : DictationAsr.isParakeet(r.model) ? null : r.first());
                 }
                 // [DICT-DRAFT] final: the committed text and the second pass's open words; the streaming tail after them isn't
                 final int stable = openLen <= 0 ? committed.length() : DictationAsr.concat(committed, partial.substring(0, openLen), join).length();

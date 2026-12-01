@@ -57,6 +57,23 @@ and Parakeet route stay, and when the Parakeet route is selected it takes the
 Transcribe button before upstream's local transcription. Passkeys stay disabled
 (`SUPPORTS_PASSKEYS = false`), as upstream requires for forks.
 
+### Parakeet under Telegram's speech features
+
+Telegram 13.4.0's dictation, live voice transcript and on-device voice transcription all reach the
+engine through `org.telegram.ui.Dictation.DictationAsr`. With the Parakeet engine selected (the
+default, `TgPlusSettings.getSpeechEngine()`), or whenever Telegram's own engine is unavailable,
+`DictationAsr.models()` is the single `ParakeetAsr.MODEL`, so routes, the speech settings' rows,
+downloads and readiness go through `ParakeetAsr`, and `Session` / file transcription run Parakeet
+instead of tinyasr. The visibility gates no longer need the server's `speech_to_text` setting or
+model list. Parakeet is offline, so live dictation is cut into phrases at pauses
+(`tgplus.asr.PauseSegmenter`, tested in `tests/telegram-plus/PauseSegmenterTest.java`) and each
+phrase is recognized when it ends. tinylid is not used with Parakeet, and call, story and video
+captions (`DictationAsr.isCaptionsAvailable`, `LiveCaptions.isAvailable`, `Stream.open`) stay on
+tinyasr. The engine radio is in the Transcription settings; Telegram's engine can only be picked
+when the server offers it. The older Telegram Plus dictation button is hidden by default
+(`dictation_button_shown`). Our transcription route (`TgPlusVoiceTranscriber.useOnDevice`) still
+takes the Transcribe button first when it applies.
+
 ### ColorOS grouped-notification banners (upstream PR #2251)
 
 Upstream PR #2251 (open, not yet merged upstream) is applied as an exception to the

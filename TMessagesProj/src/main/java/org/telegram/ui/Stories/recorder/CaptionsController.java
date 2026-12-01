@@ -66,7 +66,7 @@ public class CaptionsController {
 
     /** Null when the speech features aren't there for {@code account}, or there's no video file. */
     public static CaptionsController create(int account, File video, Host host) {
-        if (video == null || !video.exists() || !DictationAsr.isLocalTranscriptionAvailable(account)) return null;
+        if (video == null || !video.exists() || !DictationAsr.isCaptionsAvailable(account)) return null;
         return new CaptionsController(video, host);
     }
 

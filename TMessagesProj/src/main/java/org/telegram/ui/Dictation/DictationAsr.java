@@ -109,13 +109,45 @@ public final class DictationAsr {
 
     /** The models, in the server's order (downloaded ones it no longer lists after them). */
     public static Model[] models() {
+        if (usesParakeet()) return PARAKEET_MODELS; // [TGPLUS-PARAKEET]
         if (!modelsBuilt) rebuildModels();
         return modelArray;
+    }
+
+    // ---------------------------------------------------------------- [TGPLUS-PARAKEET] engine choice
+
+    private static final Model[] PARAKEET_MODELS = {ParakeetAsr.MODEL};
+
+    /** The language shown while an engine that picks it itself (Parakeet) is listening: "Auto-Detect". */
+    public static final String AUTO_LANGUAGE = "auto";
+
+    /** Telegram's own engine (tinyasr) can be used: the server lets this account have the speech features and has
+     *  models for them. */
+    public static boolean isTelegramEngineAvailable() {
+        return isAllowed(org.telegram.messenger.UserConfig.selectedAccount) && DictationModels.hasModels();
+    }
+
+    /** The speech features run on Parakeet: it's the engine picked (the default), or Telegram's isn't available. */
+    public static boolean usesParakeet() {
+        if (!ParakeetAsr.isSelected() && isTelegramEngineAvailable()) return false;
+        ParakeetAsr.hook(DictationAsr::changed);
+        return true;
+    }
+
+    /** {@code m} is the Parakeet model. */
+    public static boolean isParakeet(Model m) {
+        return ParakeetAsr.is(m);
+    }
+
+    /** Call captions and story / video captions: tinyasr only (Parakeet is too heavy to run per speaker / on the fly). */
+    public static boolean isCaptionsAvailable(int account) {
+        return !usesParakeet() && isAllowed(account) && DictationModels.hasModels();
     }
 
     /** The settings' language rows: each model's languages the ones before it don't have (English and the like
      *  belong to the first model with them). */
     public static String[] languages() {
+        if (usesParakeet()) return ParakeetAsr.LANGS; // [TGPLUS-PARAKEET]
         if (!modelsBuilt) rebuildModels();
         return languageArray;
     }
@@ -308,6 +340,7 @@ public final class DictationAsr {
     }
 
     public static boolean isAutoDetect() {
+        if (usesParakeet()) return true; // [TGPLUS-PARAKEET] Parakeet picks the language itself
         return prefs().getBoolean("asr_auto", true);
     }
 
@@ -328,6 +361,7 @@ public final class DictationAsr {
     /** The server has speech models: without them none of the speech features (dictation, the voice recording's live
      *  transcript, call captions, local transcription, the speech settings) is shown. */
     public static boolean isSupported() {
+        if (usesParakeet()) return org.telegram.messenger.UserConfig.isValidAccount(org.telegram.messenger.UserConfig.selectedAccount); // [TGPLUS-PARAKEET] no server needed
         return isAllowed(org.telegram.messenger.UserConfig.selectedAccount) && DictationModels.hasModels();
     }
 
@@ -341,7 +375,8 @@ public final class DictationAsr {
      *  models and a language pack is here or may download by itself (auto-download on for this network). The speech
      *  settings stay with {@link #isSupported} (a language can be downloaded there by hand). */
     public static boolean isUsable() {
-        return isSupported() && (anyDownloaded() || DictationModels.canAutoDownload());
+        // [TGPLUS-PARAKEET] Parakeet (~490 MB) never downloads by itself: usable once it's on the device
+        return isSupported() && (anyDownloaded() || !usesParakeet() && DictationModels.canAutoDownload());
     }
 
     /** On-device transcription decodes a voice message whole into 16 kHz float samples (and the library copies them):
@@ -355,6 +390,7 @@ public final class DictationAsr {
 
     /** On-device transcription of voice messages. */
     public static boolean isLocalTranscriptionAvailable(int account) {
+        if (usesParakeet()) return org.telegram.messenger.UserConfig.isValidAccount(account); // [TGPLUS-PARAKEET]
         return isAllowed(account) && DictationModels.hasModels();
     }
 
@@ -443,15 +479,18 @@ public final class DictationAsr {
     }
 
     public static boolean isDownloaded(Model m) {
+        if (ParakeetAsr.is(m)) return ParakeetAsr.isInstalled(); // [TGPLUS-PARAKEET]
         return m != null && new File(dir(), m.file()).exists() && new File(dir(), VAD_FILE).exists();
     }
 
     public static boolean isDownloading(Model m) {
+        if (ParakeetAsr.is(m)) return ParakeetAsr.isDownloading();
         return m != null && m.downloading;
     }
 
     /** 0..1 while downloading. */
     public static float progress(Model m) {
+        if (ParakeetAsr.is(m)) return ParakeetAsr.progress();
         return m == null ? 0 : m.progress;
     }
 
@@ -474,7 +513,7 @@ public final class DictationAsr {
     public static float languageProgress(String lang) {
         float p = 0;
         for (Model m : models()) {
-            if (m.has(lang) && isDownloading(m)) p = Math.max(p, m.progress);
+            if (m.has(lang) && isDownloading(m)) p = Math.max(p, progress(m));
         }
         return p;
     }
@@ -522,6 +561,11 @@ public final class DictationAsr {
     /** From the settings: download {@code m} now. */
     public static void download(Model m) {
         if (m == null || isDownloaded(m)) return;
+        if (ParakeetAsr.is(m)) { // [TGPLUS-PARAKEET]
+            ParakeetAsr.download();
+            changed();
+            return;
+        }
         prefs().edit().putBoolean("tinyasr_manual_" + m.name, true).apply();
         download(m, false);
     }
@@ -531,13 +575,14 @@ public final class DictationAsr {
      *  dictation's Auto-Detect languages beyond the keyboard's; one that came by itself serves voice messages and
      *  captions. One downloaded before this was remembered counts as come by itself. */
     public static boolean isManual(Model m) {
+        if (ParakeetAsr.is(m)) return true; // [TGPLUS-PARAKEET] only ever downloaded by hand
         return m != null && prefs().getBoolean("tinyasr_manual_" + m.name, false);
     }
 
     /** A downloaded model (or the VAD it runs with) has a newer file on the server, not downloaded by itself (off Wi-Fi
      *  / auto-download): the settings show Update for it. */
     public static boolean hasUpdate(Model m) {
-        if (m == null || !isDownloaded(m)) return false;
+        if (m == null || ParakeetAsr.is(m) || !isDownloaded(m)) return false; // [TGPLUS-PARAKEET] a pinned file: no updates
         final ArrayList<TLRPC.TL_transcriptionModel> list = DictationModels.cachedList();
         return DictationModels.hasUpdate(DictationModels.find(list, m.tags), new File(dir(), m.file()))
             || DictationModels.hasUpdate(DictationModels.find(list, DictationModels.VAD), new File(dir(), VAD_FILE));
@@ -545,7 +590,7 @@ public final class DictationAsr {
 
     /** From the settings: the newer files of {@code m} now, on any network (the old ones serve until replaced). */
     public static void update(Model m) {
-        if (m == null || !isDownloaded(m)) return;
+        if (m == null || ParakeetAsr.is(m) || !isDownloaded(m)) return;
         download(m, true);
     }
 
@@ -559,6 +604,11 @@ public final class DictationAsr {
 
     /** Removes the downloaded files (models in use are freed once nothing runs on them). */
     public static void deleteAll() {
+        if (usesParakeet()) { // [TGPLUS-PARAKEET] the settings list Parakeet alone: that's what goes
+            ParakeetAsr.delete();
+            changed();
+            return;
+        }
         for (Model m : models()) {
             synchronized (m) {
                 if (m.handle != 0) {
@@ -808,6 +858,7 @@ public final class DictationAsr {
 
     /** {@code m} is loaded: a recognition can start on it at once. */
     public static boolean isLoaded(Model m) {
+        if (ParakeetAsr.is(m)) return ParakeetAsr.isLoaded(); // [TGPLUS-PARAKEET]
         return m != null && m.handle != 0;
     }
 
@@ -815,7 +866,7 @@ public final class DictationAsr {
 
     /** A voice recording starts: have the route's model (download / update check) and load it. */
     public static void ensure(Route route) {
-        if (route == null) return;
+        if (route == null || ParakeetAsr.is(route.model)) return; // [TGPLUS-PARAKEET] loads on its first use; never downloads by itself
         final Model m = route.model;
         final boolean due = System.currentTimeMillis() - prefs().getLong("tinyasr_checked_" + m.name, 0) > UPDATE_CHECK_PERIOD;
         final boolean have = isDownloaded(m);
@@ -831,6 +882,10 @@ public final class DictationAsr {
 
     /** {@link #whenReady}; {@code force}: the user asked for it — a missing model downloads on any network. */
     public static void whenReady(Model m, boolean force, Ready ready) {
+        if (ParakeetAsr.is(m)) { // [TGPLUS-PARAKEET] ready once on the device (it loads on its first recognition)
+            ready.done(ParakeetAsr.isInstalled());
+            return;
+        }
         if (m.handle != 0) {
             ready.done(true);
             return;
@@ -1044,6 +1099,10 @@ public final class DictationAsr {
         }
 
         private void run(int from) {
+            if (ParakeetAsr.is(model)) { // [TGPLUS-PARAKEET]
+                runParakeet(from);
+                return;
+            }
             final long m = acquire(model);
             if (m == 0) {
                 post(finished);
@@ -1090,6 +1149,58 @@ public final class DictationAsr {
                 release(model);
             }
             post(finished);
+        }
+
+        /**
+         * [TGPLUS-PARAKEET] The capture cut into phrases at pauses; each phrase is recognized once it ends (Parakeet is
+         * offline) and joins the committed text. At the stop, the phrase still open is recognized, then done.
+         */
+        private void runParakeet(int from) {
+            final org.telegram.messenger.tgplus.asr.PauseSegmenter segmenter = new org.telegram.messenger.tgplus.asr.PauseSegmenter(
+                ParakeetAsr.SAMPLE_RATE, ParakeetAsr.PAUSE_MS, ParakeetAsr.MIN_SPEECH_MS, ParakeetAsr.MAX_SEGMENT_MS, from / 2);
+            final boolean[] abort = {false};
+            int pos = from, phraseStart = from;
+            readPos = from; // [VOICE-FIELD] a phrase's words are timed at its end: how far the text has got, not the reading
+            final long t0 = SystemClock.elapsedRealtime();
+            Log.d(TAG, "parakeet: session, audio from " + (from / BYTES_PER_MS) + " ms");
+            try {
+                while (!cancelled) {
+                    final boolean stopNow = stopping; // read before the size: all audio captured until the stop goes in
+                    final int size = audio.size();
+                    if (size - pos >= 2) {
+                        final int n = Math.min(MAX_PUSH, (size - pos) & ~1);
+                        final byte[] pcm = audio.copy(pos, pos + n);
+                        segmenter.push(pcm, 0, n);
+                        pos += n;
+                        for (int cut; !cancelled && (cut = segmenter.nextCut()) >= 0; ) {
+                            final int cutByte = cut * 2;
+                            parakeetPhrase(phraseStart, cutByte, abort);
+                            phraseStart = cutByte;
+                        }
+                        continue;
+                    }
+                    if (stopNow) {
+                        if (segmenter.hasSpeech() && pos > phraseStart) parakeetPhrase(phraseStart, pos, abort);
+                        Log.d(TAG, "parakeet: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
+                            + (SystemClock.elapsedRealtime() - t0) + " ms in all");
+                        break;
+                    }
+                    Thread.sleep(40);
+                }
+            } catch (InterruptedException ignore) {
+            }
+            post(finished);
+        }
+
+        private void parakeetPhrase(int fromByte, int toByte, boolean[] abort) {
+            abort[0] = cancelled;
+            final byte[] pcm = audio.copy(fromByte, toByte);
+            final String text = ParakeetAsr.recognizePcm16(pcm, 0, pcm.length, abort);
+            readPos = toByte;
+            if (text == null || text.isEmpty() || cancelled) return;
+            if (committed.length() > 0) committed.append(' ');
+            committed.append(text);
+            post(null);
         }
 
         private void runFile(long m, int from) {
@@ -1197,6 +1308,7 @@ public final class DictationAsr {
 
         /** Null when the route's model isn't loaded ({@link #whenReady} first). */
         public static Stream open(Route route, Listener listener) {
+            if (ParakeetAsr.is(route.model)) return null; // [TGPLUS-PARAKEET] no captions on Parakeet
             final long m = acquire(route.model);
             if (m == 0) return null;
             final Stream s = new Stream(route, listener);
@@ -1331,6 +1443,7 @@ public final class DictationAsr {
     /** {@code m} can't be had now: not loaded, not on the device, and auto-download is off for this network —
      *  {@link #whenReady} gives up at once; only the speech settings can download it. */
     public static boolean needsManualDownload(Model m) {
+        if (ParakeetAsr.is(m)) return !ParakeetAsr.isInstalled(); // [TGPLUS-PARAKEET]
         return m != null && m.handle == 0 && !isDownloaded(m) && !DictationModels.canAutoDownload();
     }
 
@@ -1363,7 +1476,7 @@ public final class DictationAsr {
                 });
                 return;
             }
-            final Route r = !cancelled[0] ? detectRoute(pcm, route) : route;
+            final Route r = !cancelled[0] && !ParakeetAsr.is(route.model) ? detectRoute(pcm, route) : route; // [TGPLUS-PARAKEET] picks the language itself
             AndroidUtilities.runOnUIThread(() -> {
                 if (cancelled[0]) return;
                 if (r == null) {
@@ -1464,6 +1577,20 @@ public final class DictationAsr {
     }
 
     private static void transcribe(float[] pcm, Route route, FileListener listener, boolean[] cancelled) {
+        if (ParakeetAsr.is(route.model)) { // [TGPLUS-PARAKEET] in pieces of at most 30 s; no word timings
+            final long t0 = SystemClock.elapsedRealtime();
+            final ArrayList<Integer> none = new ArrayList<>();
+            final String text = ParakeetAsr.recognizeFloat(pcm, cancelled, soFar -> post(listener, cancelled, soFar, none, false));
+            Log.d(TAG, "parakeet: file, " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms" + (text == null ? ", failed" : ""));
+            if (text == null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!cancelled[0]) listener.onText(null, null, true);
+                });
+                return;
+            }
+            post(listener, cancelled, text, none, true);
+            return;
+        }
         pinToFastCores();
         final Model model = route.model;
         final long m = acquire(model);

@@ -71,6 +71,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
     private static final int ID_COMPACT = 12; // [SPEECH-SETTINGS-LAYOUT]
     private static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11; // [SPEECH-SETTINGS-WHERE]
     private static final int ID_LANGUAGE = 100; // + the row in DictationAsr.languages()
+    private static final int ID_ENGINE_PARAKEET = 20, ID_ENGINE_TELEGRAM = 21; // [TGPLUS-PARAKEET]
 
     private Row autoRow;
     private Row[] languageRows = new Row[0];
@@ -277,9 +278,17 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
         items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
+        // [TGPLUS-PARAKEET] which engine runs dictation, the live transcript and on-device voice transcription
+        final boolean parakeet = DictationAsr.usesParakeet();
+        adapter.whiteSectionStart();
+        items.add(UItem.asHeader(LocaleController.getString(R.string.TgPlusSpeechEngine)));
+        items.add(UItem.asRadio(ID_ENGINE_PARAKEET, LocaleController.getString(R.string.TgPlusSpeechEngineParakeet)).setChecked(parakeet));
+        items.add(UItem.asRadio(ID_ENGINE_TELEGRAM, LocaleController.getString(R.string.TgPlusSpeechEngineTelegram)).setChecked(!parakeet));
+        adapter.whiteSectionEnd();
+        items.add(UItem.asShadow(LocaleController.getString(R.string.TgPlusSpeechEngineInfo)));
         adapter.whiteSectionStart();
         items.add(UItem.asHeader(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
-        if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
+        if (autoRow != null && !parakeet) items.add(UItem.asCustom(ID_AUTO, autoRow)); // Parakeet always detects
         for (int i = 0; i < languageRows.length; i++) {
             if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
         }
@@ -319,6 +328,22 @@ public class SpeechSettingsActivity extends UniversalFragment {
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
+            case ID_ENGINE_PARAKEET:
+            case ID_ENGINE_TELEGRAM: { // [TGPLUS-PARAKEET]
+                final boolean telegram = item.id == ID_ENGINE_TELEGRAM;
+                if (telegram && !DictationAsr.isTelegramEngineAvailable()) {
+                    org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                        LocaleController.getString(R.string.TgPlusSpeechEngineTelegramUnavailable)).show();
+                    return;
+                }
+                if (telegram == !DictationAsr.usesParakeet()) return;
+                org.telegram.messenger.tgplus.TgPlusSettings.setSpeechEngine(telegram
+                    ? org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_TELEGRAM
+                    : org.telegram.messenger.tgplus.TgPlusSettings.SPEECH_ENGINE_PARAKEET);
+                if (getContext() != null) createLanguageRows(getContext()); // the other engine's languages
+                DictationAsr.notifyChanged(); // the composer's dictation button follows
+                break;
+            }
             case ID_TRANSCRIBE_DEVICE:
             case ID_TRANSCRIBE_CLOUD: {
                 final boolean local = item.id == ID_TRANSCRIBE_DEVICE;
@@ -576,6 +601,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
         void onClick() {
             if (!downloaded) {
                 if (!downloading) DictationAsr.download(model);
+            } else if (DictationAsr.isParakeet(model)) {
+                return; // [TGPLUS-PARAKEET] one model for all its languages, which it picks itself: nothing to switch
             } else if (DictationAsr.isAutoDetect()) {
                 DictationAsr.selectLanguage(lang);
             } else {

@@ -38,12 +38,29 @@ public final class TgPlusSettings {
         prefs().edit().putInt("transcription_route", route).apply();
     }
 
+    /**
+     * The separate Telegram Plus dictation button next to the emoji button. Hidden by default since Telegram's own
+     * dictation (the mic gestures, run on Parakeet) took its place; a new key so the old default (shown) doesn't carry over.
+     */
     public static boolean isDictationEnabled() {
-        return prefs().getBoolean("dictation_enabled", true);
+        return prefs().getBoolean("dictation_button_shown", false);
     }
 
     public static void setDictationEnabled(boolean enabled) {
-        prefs().edit().putBoolean("dictation_enabled", enabled).apply();
+        prefs().edit().putBoolean("dictation_button_shown", enabled).apply();
+    }
+
+    public static final String SPEECH_ENGINE_PARAKEET = "parakeet";
+    public static final String SPEECH_ENGINE_TELEGRAM = "telegram";
+
+    /** The engine under Telegram's own speech features (dictation, live voice transcript, voice messages): Parakeet by
+     *  default; Telegram's tinyasr only when picked and the server offers it (see DictationAsr.usesParakeet). */
+    public static String getSpeechEngine() {
+        return SPEECH_ENGINE_TELEGRAM.equals(prefs().getString("speech_engine", null)) ? SPEECH_ENGINE_TELEGRAM : SPEECH_ENGINE_PARAKEET;
+    }
+
+    public static void setSpeechEngine(String engine) {
+        prefs().edit().putString("speech_engine", SPEECH_ENGINE_TELEGRAM.equals(engine) ? SPEECH_ENGINE_TELEGRAM : SPEECH_ENGINE_PARAKEET).apply();
     }
 
     public static boolean isModelWifiOnly() {

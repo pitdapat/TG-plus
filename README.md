@@ -10,8 +10,9 @@ This is a source-level feature inventory, not a promise that every feature has b
 
 - **Voice and round-video transcription:** Transcribe supported messages on-device using the Parakeet speech model, or use Telegram's server transcription according to your account and the chosen routing setting. The on-device model must be downloaded separately.
 - **Transcribe again:** Re-run on-device transcription for an existing voice message or round video when the on-device route is selected.
-- **Hold-to-dictate:** Record speech using the dictation control and insert the recognized text into the message composer for editing. Releasing the control does not send the message.
-- **Telegram's own speech features:** Telegram 13.4.0 adds its own on-device dictation and transcription (Speech settings), shown only where Telegram's server enables them for the account. They work alongside the features above; when the on-device (Parakeet) route is selected, it handles the Transcribe button.
+- **Dictation through Telegram's own controls:** Telegram 13.4.0's dictation (slide to "→A" while holding the mic, the mic in chats without voice messages, and the live transcript of a locked voice recording) runs on Parakeet by default, so it works without Telegram's server enabling it. Text appears at each pause rather than word by word. Enhance (AI clean-up) still runs on Telegram's server.
+- **Speech engine choice:** Settings → Chat Settings → Transcription lets you switch between Parakeet and Telegram's own engine. Telegram's engine is only offered when Telegram enables it for your account; call, story and video captions only work with it.
+- **Separate dictation button (optional):** the older Telegram Plus hold-to-dictate button is hidden by default and can be turned on in Telegram Plus settings.
 - **Speech model management:** Download or remove the model and manage related options from Telegram Plus settings. Model size, available memory and device performance affect usability.
 
 ### Translation

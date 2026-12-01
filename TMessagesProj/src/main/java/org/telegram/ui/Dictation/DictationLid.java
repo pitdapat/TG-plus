@@ -55,11 +55,13 @@ public final class DictationLid {
 
     /** tinyasr is about to run: with Auto-Detect, tinylid picks its language — have the model and load it. */
     public static void ensureForAsr(Context context) {
+        if (DictationAsr.usesParakeet()) return; // [TGPLUS-PARAKEET] no tinylid with Parakeet
         if (DictationAsr.isAutoDetect()) ensure(context);
     }
 
     /** A voice message is about to be transcribed on the device: tinylid picks its language whatever the settings say. */
     public static void ensureForFile(Context context) {
+        if (DictationAsr.usesParakeet()) return; // [TGPLUS-PARAKEET]
         ensure(context);
     }
 
