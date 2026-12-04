@@ -405,6 +405,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setVideoStabilizationEnabled(SharedSettings.roundVideoStabilization.get())
                 .setMotionPriority(SharedSettings.roundVideoMotionPriorityLevel.get())
                 .setLowLightBoostEnabled(SharedSettings.roundVideoLowLightBoost.get())
+                .setAppendOnlyOutput(secretChat)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)

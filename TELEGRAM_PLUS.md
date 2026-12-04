@@ -57,6 +57,19 @@ and Parakeet route stay, and when the Parakeet route is selected it takes the
 Transcribe button before upstream's local transcription. Passkeys stay disabled
 (`SUPPORTS_PASSKEYS = false`), as upstream requires for forks.
 
+The 13.4.3 (7403) integration merges upstream commit `ac44f6f26` (13.4.1, 13.4.2 and
+13.4.3). Upstream bundles all its Rust libraries (tinyasr, tinylid, tlottie, the wallet
+engine and a new MTProto engine) into one prebuilt `libtgrust.a` and adds the
+`TMessagesProj/jni/mtproto-engine` submodule. In the round-video recorder, upstream's
+append-only MP4 output for secret chats sits next to our stabilization, motion-priority
+and low-light settings. Upstream now tells a language the user downloaded apart from one
+that came along with a model. Our Parakeet and Nemotron models cover all their languages
+at once, so with one of them selected every language of the model counts as downloaded
+by the user (`isLanguageUserDownloaded`, `isLanguageUserDownloading`,
+`userLanguageProgress`), and the new startup tinylid download is skipped as the other
+tinylid paths already are. A session restored from saved text shows that text again
+before Parakeet or Nemotron resumes.
+
 ### Parakeet and Nemotron under Telegram's speech features
 
 Telegram 13.4.0's dictation, live voice transcript and on-device voice transcription all reach the
