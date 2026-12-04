@@ -207,7 +207,7 @@ public class DictationRecognizer {
         if (DictationAsr.isLocalModel(route.model)) { // [TGPLUS-PARAKEET] our models pick the language themselves: no tinylid
             asrLid = false;
             shownLanguage(DictationAsr.AUTO_LANGUAGE); // the pill says Auto-Detect, not "Detecting…" forever
-            Log.d(TAG, "local route: " + route);
+            FileLog.d("Dictation: local route: " + route);
             runAsr(route);
             return;
         }

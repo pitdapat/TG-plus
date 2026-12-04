@@ -1357,7 +1357,7 @@ public final class DictationAsr {
             int pos = from, phraseStart = from;
             readPos = from; // [VOICE-FIELD] a phrase's words are timed at its end: how far the text has got, not the reading
             final long t0 = SystemClock.elapsedRealtime();
-            Log.d(TAG, "parakeet: session, audio from " + (from / BYTES_PER_MS) + " ms");
+            FileLog.d("Dictation: parakeet: session, audio from " + (from / BYTES_PER_MS) + " ms");
             try {
                 while (!cancelled) {
                     final boolean stopNow = stopping; // read before the size: all audio captured until the stop goes in
@@ -1376,7 +1376,7 @@ public final class DictationAsr {
                     }
                     if (stopNow) {
                         if (segmenter.hasSpeech() && pos > phraseStart) parakeetPhrase(phraseStart, pos, abort);
-                        Log.d(TAG, "parakeet: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
+                        FileLog.d("Dictation: parakeet: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
                             + (SystemClock.elapsedRealtime() - t0) + " ms in all");
                         break;
                     }
@@ -1406,14 +1406,14 @@ public final class DictationAsr {
             try {
                 stream = NemotronEngine.getInstance().open(language);
             } catch (NemotronEngine.EngineException e) {
-                Log.e(TAG, "nemotron: can't start: " + e.getMessage());
+                FileLog.e("Dictation: nemotron: can't start: " + e.getMessage());
                 post(finished);
                 return;
             }
             int pos = from;
             readPos = from;
             final long t0 = SystemClock.elapsedRealtime();
-            Log.d(TAG, "nemotron: session in " + (language == null ? "auto" : language) + ", audio from " + (from / BYTES_PER_MS) + " ms");
+            FileLog.d("Dictation: nemotron: session in " + (language == null ? "auto" : language) + ", audio from " + (from / BYTES_PER_MS) + " ms");
             try {
                 while (!cancelled) {
                     final boolean stopNow = stopping; // read before the size: all audio captured until the stop goes in
@@ -1441,7 +1441,7 @@ public final class DictationAsr {
                     if (stopNow) {
                         LocalAsr.append(committed, stream.finish());
                         partial = "";
-                        Log.d(TAG, "nemotron: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
+                        FileLog.d("Dictation: nemotron: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
                             + (SystemClock.elapsedRealtime() - t0) + " ms in all");
                         break;
                     }
@@ -1916,7 +1916,7 @@ public final class DictationAsr {
             final String text = LocalAsr.of(route.model).streaming
                 ? LocalAsr.streamFloat(pcm, cancelled, progress)
                 : LocalAsr.recognizeFloat(pcm, cancelled, progress);
-            Log.d(TAG, LocalAsr.of(route.model).id + ": file, " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms" + (text == null ? ", failed" : ""));
+            FileLog.d("Dictation: " + LocalAsr.of(route.model).id + ": file, " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms" + (text == null ? ", failed" : ""));
             if (text == null) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (!cancelled[0]) listener.onText(null, null, true);
