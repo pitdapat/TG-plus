@@ -70,6 +70,13 @@ by the user (`isLanguageUserDownloaded`, `isLanguageUserDownloading`,
 tinylid paths already are. A session restored from saved text shows that text again
 before Parakeet or Nemotron resumes.
 
+The 13.4.4 (7407) integration merges upstream commit `7606ec2c4`. Upstream removes
+Breakpad (native crash dumps; only the HockeyApp variant called it) and turns off
+dual-active round-video cameras on Samsung Exynos phones, whose camera driver can panic the
+kernel. That check sits next to our remembered per-device dual-camera failure. In the
+speech settings the Languages header gets upstream's new item ID, and the Auto-Detect row
+stays hidden while Parakeet or Nemotron is selected.
+
 ### Parakeet and Nemotron under Telegram's speech features
 
 Telegram 13.4.0's dictation, live voice transcript and on-device voice transcription all reach the
