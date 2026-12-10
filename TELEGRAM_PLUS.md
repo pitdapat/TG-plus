@@ -112,6 +112,18 @@ when the server offers it. The older Telegram Plus dictation button is hidden by
 (`dictation_button_shown`). Our transcription route (`TgPlusVoiceTranscriber.useOnDevice`) still
 takes the Transcribe button first when it applies.
 
+Paragraphs (`[TGPLUS-PARAGRAPHS]`): tinypar is bound to tinyasr's models (`tinyasr_set_para`) and
+formats tinyasr's own words, so it can't format another engine's text. Our engines use
+`tgplus.asr.Paragraphs` instead, under the same `DictationAsr.isParagraphs()` switch and the same
+300-character threshold. Paragraphs end only at sentence ends: at a long pause (1.5 s), or after
+5 sentences / 450 characters (waiting one sentence for a pause just after), never leaving one
+under 120 characters. Parakeet's recorded audio (`LocalAsr.recognize` and `TgPlusVoiceTranscriber`)
+is cut at long pauses (`PauseSegmenter.longPauses`) before the usual 30 s pieces
+(`AudioChunker.split(samples, rate, cuts)`). Parakeet dictation runs a second `PauseSegmenter` at
+1.5 s beside the phrase one and lays the phrases out at the stop. Nemotron (no timings) gets the
+sentence cap alone, at the stop or at the end of a file. `TextJoin` adds no space next to a line
+break. Unit-tested in `tests/telegram-plus/ParagraphsTest.java`; not yet tested on a device.
+
 ### ColorOS grouped-notification banners (upstream PR #2251)
 
 Upstream PR #2251 (open, not yet merged upstream) is applied as an exception to the

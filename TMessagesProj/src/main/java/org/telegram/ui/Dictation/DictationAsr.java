@@ -1461,6 +1461,13 @@ public final class DictationAsr {
         private void runParakeet(int from) {
             final org.telegram.messenger.tgplus.asr.PauseSegmenter segmenter = new org.telegram.messenger.tgplus.asr.PauseSegmenter(
                 LocalAsr.SAMPLE_RATE, LocalAsr.PAUSE_MS, LocalAsr.MIN_SPEECH_MS, LocalAsr.MAX_SEGMENT_MS, from / 2);
+            // [TGPLUS-PARAGRAPHS] the same audio, cut only at long pauses: which phrase ends a paragraph
+            final org.telegram.messenger.tgplus.asr.PauseSegmenter longPauses = new org.telegram.messenger.tgplus.asr.PauseSegmenter(
+                LocalAsr.SAMPLE_RATE, org.telegram.messenger.tgplus.asr.Paragraphs.LONG_PAUSE_MS, LocalAsr.MIN_SPEECH_MS,
+                org.telegram.messenger.tgplus.asr.PauseSegmenter.NEVER_MS, from / 2);
+            final ArrayList<Integer> longCuts = new ArrayList<>();
+            phraseTexts.clear();
+            phraseStarts.clear();
             final boolean[] abort = {false};
             int pos = from, phraseStart = from;
             readPos = from; // [VOICE-FIELD] a phrase's words are timed at its end: how far the text has got, not the reading
@@ -1474,6 +1481,8 @@ public final class DictationAsr {
                         final int n = Math.min(MAX_PUSH, (size - pos) & ~1);
                         final byte[] pcm = audio.copy(pos, pos + n);
                         segmenter.push(pcm, 0, n);
+                        longPauses.push(pcm, 0, n);
+                        for (int c; (c = longPauses.nextCut()) >= 0; ) longCuts.add(c);
                         pos += n;
                         for (int cut; !cancelled && (cut = segmenter.nextCut()) >= 0; ) {
                             final int cutByte = cut * 2;
@@ -1484,6 +1493,7 @@ public final class DictationAsr {
                     }
                     if (stopNow) {
                         if (segmenter.hasSpeech() && pos > phraseStart) parakeetPhrase(phraseStart, pos, abort);
+                        if (!cancelled) parakeetParagraphs(longCuts);
                         FileLog.d("Dictation: parakeet: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
                             + (SystemClock.elapsedRealtime() - t0) + " ms in all");
                         break;
@@ -1502,7 +1512,38 @@ public final class DictationAsr {
             readPos = toByte;
             if (text == null || text.isEmpty() || cancelled) return;
             LocalAsr.append(committed, text);
+            phraseTexts.add(text);
+            phraseStarts.add(fromByte / 2);
             post(null);
+        }
+
+        /** [TGPLUS-PARAGRAPHS] This session's phrases recognized so far, and where each starts (a sample index). */
+        private final ArrayList<String> phraseTexts = new ArrayList<>();
+        private final ArrayList<Integer> phraseStarts = new ArrayList<>();
+        /** A phrase starting this close to a long-pause cut follows that pause (both segmenters cut at the same spot). */
+        private static final int PAUSE_MATCH_SAMPLES = LocalAsr.SAMPLE_RATE / 2;
+
+        /** [TGPLUS-PARAGRAPHS] At the stop: the session's phrases again, in paragraphs (the restored text kept as it was). */
+        private void parakeetParagraphs(ArrayList<Integer> longCuts) {
+            if (!isParagraphs() || phraseTexts.isEmpty()) return;
+            final org.telegram.messenger.tgplus.asr.Paragraphs.Builder layout = new org.telegram.messenger.tgplus.asr.Paragraphs.Builder();
+            for (int i = 0; i < phraseTexts.size(); i++) {
+                boolean paused = false;
+                for (int c : longCuts) {
+                    if (Math.abs(c - phraseStarts.get(i)) <= PAUSE_MATCH_SAMPLES) {
+                        paused = true;
+                        break;
+                    }
+                }
+                layout.add(phraseTexts.get(i), i > 0 && paused);
+            }
+            relayout(layout.build());
+        }
+
+        /** [TGPLUS-PARAGRAPHS] This session's text (after the restored one) replaced by {@code text}. */
+        private void relayout(String text) {
+            committed.setLength(restoredLen);
+            LocalAsr.append(committed, text);
         }
 
         /**
@@ -1549,6 +1590,9 @@ public final class DictationAsr {
                     if (stopNow) {
                         LocalAsr.append(committed, stream.finish());
                         partial = "";
+                        if (isParagraphs() && !cancelled && committed.length() > restoredLen) { // [TGPLUS-PARAGRAPHS]
+                            relayout(org.telegram.messenger.tgplus.asr.Paragraphs.bySentences(committed.substring(restoredLen)));
+                        }
                         FileLog.d("Dictation: nemotron: finished, " + ((pos - from) / BYTES_PER_MS) + " ms of audio, "
                             + (SystemClock.elapsedRealtime() - t0) + " ms in all");
                         break;
@@ -2040,9 +2084,11 @@ public final class DictationAsr {
             final long t0 = SystemClock.elapsedRealtime();
             final ArrayList<Integer> none = new ArrayList<>();
             final LocalAsr.PieceListener progress = soFar -> post(listener, cancelled, soFar, none, false);
+            final boolean layout = paragraphs && isParagraphs(); // [TGPLUS-PARAGRAPHS] Nemotron: a sentence cap; Parakeet: pauses too
+            final String streamed = LocalAsr.of(route.model).streaming ? LocalAsr.streamFloat(pcm, cancelled, progress) : null;
             final String text = LocalAsr.of(route.model).streaming
-                ? LocalAsr.streamFloat(pcm, cancelled, progress)
-                : LocalAsr.recognizeFloat(pcm, cancelled, progress);
+                ? (layout && streamed != null ? org.telegram.messenger.tgplus.asr.Paragraphs.bySentences(streamed) : streamed)
+                : LocalAsr.recognizeFloat(pcm, cancelled, progress, layout);
             FileLog.d("Dictation: " + LocalAsr.of(route.model).id + ": file, " + (pcm.length / 16) + " ms of audio in " + (SystemClock.elapsedRealtime() - t0) + " ms" + (text == null ? ", failed" : ""));
             if (text == null) {
                 AndroidUtilities.runOnUIThread(() -> {

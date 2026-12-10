@@ -166,37 +166,45 @@ final class LocalAsr {
         final int n = Math.max(0, (to - from) / 2);
         final short[] pcm = new short[n];
         for (int i = 0; i < n; i++) pcm[i] = (short) ((pcm16[from + 2 * i] & 0xff) | (pcm16[from + 2 * i + 1] << 8));
-        return recognize(pcm, cancelled, null);
+        return recognize(pcm, cancelled, null, false);
     }
 
-    /** {@link #recognizePcm16} for float samples (-1..1); {@code progress} gets the text so far after each piece. */
-    static String recognizeFloat(float[] samples, boolean[] cancelled, PieceListener progress) {
+    /** {@link #recognizePcm16} for float samples (-1..1); {@code progress} gets the text so far after each piece.
+     *  {@code paragraphs}: [TGPLUS-PARAGRAPHS] the audio is split at long pauses too, and the text comes in paragraphs. */
+    static String recognizeFloat(float[] samples, boolean[] cancelled, PieceListener progress, boolean paragraphs) {
         final short[] pcm = new short[samples.length];
         for (int i = 0; i < samples.length; i++) pcm[i] = (short) Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767f)));
-        return recognize(pcm, cancelled, progress);
+        return recognize(pcm, cancelled, progress, paragraphs);
     }
 
     interface PieceListener {
         void onPiece(String textSoFar);
     }
 
-    private static String recognize(short[] pcm, boolean[] cancelled, PieceListener progress) {
+    private static String recognize(short[] pcm, boolean[] cancelled, PieceListener progress, boolean paragraphs) {
         if (pcm.length == 0) return "";
         final org.telegram.messenger.tgplus.asr.DictationAudio.Prepared prepared =
             org.telegram.messenger.tgplus.asr.DictationAudio.prepare(pcm, pcm.length, SAMPLE_RATE);
         if (prepared.silent()) return "";
         final float[] samples = prepared.samples;
-        final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE);
+        // [TGPLUS-PARAGRAPHS] parts between long pauses (a pause may end a paragraph); each in pieces of at most 30 s
+        final int[] pauses = paragraphs
+            ? org.telegram.messenger.tgplus.asr.PauseSegmenter.longPauses(samples, SAMPLE_RATE,
+                org.telegram.messenger.tgplus.asr.Paragraphs.LONG_PAUSE_MS, MIN_SPEECH_MS)
+            : new int[0];
+        final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE, pauses);
         final List<String> texts = new ArrayList<>();
+        final org.telegram.messenger.tgplus.asr.Paragraphs.Builder layout = new org.telegram.messenger.tgplus.asr.Paragraphs.Builder();
         for (int[] range : chunks) {
             if (cancelled != null && cancelled[0]) return null;
             final float[] piece = org.telegram.messenger.tgplus.asr.DictationAudio.pad(samples, range[0], range[1], SAMPLE_RATE);
             final String text = recognizeOnce(piece);
             if (text == null) return null;
             texts.add(text);
-            if (progress != null) progress.onPiece(AudioChunker.join(texts));
+            layout.add(text, AudioChunker.startsAt(range[0], pauses));
+            if (progress != null) progress.onPiece(paragraphs ? layout.build() : AudioChunker.join(texts));
         }
-        return AudioChunker.join(texts);
+        return paragraphs ? layout.build() : AudioChunker.join(texts);
     }
 
     /** One engine call, waited for. Null: the engine failed (model missing, out of memory…), or it took too long. */
