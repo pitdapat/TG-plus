@@ -77,6 +77,15 @@ kernel. That check sits next to our remembered per-device dual-camera failure. I
 speech settings the Languages header gets upstream's new item ID, and the Auto-Detect row
 stays hidden while Parakeet or Nemotron is selected.
 
+The 13.4.6 (7421) integration merges upstream commit `4a0740dc2` (13.4.5 and 13.4.6).
+Upstream moves the experimental Round Video, Audio Recorder and Header settings from the
+main Settings screen into the debug settings; our Telegram Plus entry stays in Settings.
+Upstream's dictation adds tinypar paragraphs for voice messages (a second copy of the
+model); Parakeet and Nemotron still take their own path before it and get no paragraphs.
+Upstream's round-video recorder adds a first-frame timeout and recovery, kept alongside our
+live-preview flag. Upstream also changed its AE frame-rate choice; we keep ours
+(`RoundFpsSelector`, fixed rate first, with `RoundVideoExposureController` for low light).
+
 ### Parakeet and Nemotron under Telegram's speech features
 
 Telegram 13.4.0's dictation, live voice transcript and on-device voice transcription all reach the
