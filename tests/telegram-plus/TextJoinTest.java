@@ -18,6 +18,8 @@ public class TextJoinTest {
         check("OK \u597d\u7684", join("OK", "\u597d\u7684"));
         check("\u3053\u3093\u306b\u3061\u306f\u4e16\u754c", join("\u3053\u3093\u306b\u3061\u306f", "\u4e16\u754c"));
         check("one", join("", "one", "", null));
-        System.out.println("6 text join checks passed");
+        check("First.\n\nSecond.", join("First.\n\n", "Second."));
+        check("First.\n\nSecond.", join("First.", "\n\nSecond."));
+        System.out.println("8 text join checks passed");
     }
 }

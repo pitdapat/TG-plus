@@ -22,12 +22,41 @@ public final class AudioChunker {
 
     static List<int[]> split(float[] samples, int sampleRate, int maxSeconds) {
         List<int[]> chunks = new ArrayList<>();
+        splitRange(samples, 0, samples == null ? 0 : samples.length, sampleRate, maxSeconds, chunks);
+        return chunks;
+    }
+
+    /**
+     * [TGPLUS-PARAGRAPHS] As {@link #split(float[], int)}, but also cut at {@code cuts} (ascending sample indexes, e.g.
+     * {@link PauseSegmenter#longPauses}): each part between them is split on its own, so a piece starting at a cut
+     * ({@link #startsAt}) is the first after that pause.
+     */
+    public static List<int[]> split(float[] samples, int sampleRate, int[] cuts) {
+        List<int[]> chunks = new ArrayList<>();
         int total = samples == null ? 0 : samples.length;
-        if (total == 0 || sampleRate <= 0 || maxSeconds <= 0) return chunks;
+        int start = 0;
+        for (int i = 0; cuts != null && i <= cuts.length; i++) {
+            int end = i < cuts.length ? Math.min(cuts[i], total) : total;
+            if (end <= start) continue;
+            splitRange(samples, start, end, sampleRate, MAX_CHUNK_SECONDS, chunks);
+            start = end;
+        }
+        if (cuts == null) splitRange(samples, 0, total, sampleRate, MAX_CHUNK_SECONDS, chunks);
+        return chunks;
+    }
+
+    /** The piece starting at {@code start} begins at one of {@code cuts} (ascending). */
+    public static boolean startsAt(int start, int[] cuts) {
+        return cuts != null && java.util.Arrays.binarySearch(cuts, start) >= 0;
+    }
+
+    private static void splitRange(float[] samples, int from, int total, int sampleRate, int maxSeconds, List<int[]> chunks) {
+        if (total - from <= 0 || sampleRate <= 0 || maxSeconds <= 0) return;
+        int first = chunks.size();
         int max = maxSeconds * sampleRate;
         int search = Math.min(SEARCH_SECONDS, Math.max(1, maxSeconds / 2)) * sampleRate;
         int frame = Math.max(1, sampleRate / 10);
-        int start = 0;
+        int start = from;
         while (total - start > max) {
             int limit = start + max;
             int cut = quietestPoint(samples, Math.max(start + frame, limit - search), limit, frame);
@@ -36,12 +65,11 @@ public final class AudioChunker {
             start = cut;
         }
         int minLast = (int) ((long) MIN_LAST_CHUNK_MS * sampleRate / 1000);
-        if (total - start < minLast && !chunks.isEmpty()) {
+        if (total - start < minLast && chunks.size() > first) {
             chunks.get(chunks.size() - 1)[1] = total;
         } else {
             chunks.add(new int[]{start, total});
         }
-        return chunks;
     }
 
     /** Center of the lowest-energy frame that lies fully inside [from, to). */

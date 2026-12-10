@@ -15,6 +15,8 @@ import org.telegram.messenger.tgplus.asr.NemotronEngine;
 import org.telegram.messenger.tgplus.asr.ParakeetModelManager;
 import org.telegram.messenger.tgplus.asr.DictationAudio;
 import org.telegram.messenger.tgplus.asr.ParakeetEngine;
+import org.telegram.messenger.tgplus.asr.Paragraphs;
+import org.telegram.messenger.tgplus.asr.PauseSegmenter;
 import org.telegram.messenger.tgplus.asr.TranscriptionRouting;
 import org.telegram.tgnet.TLRPC;
 
@@ -36,6 +38,8 @@ public final class TgPlusVoiceTranscriber {
     private static final String ACTION_VOICE_NOTE = "voice_note";
     private static final String ACTION_DICTATION = "dictation";
     private static final int SAMPLE_RATE = 16000;
+    /** Shorter sounds than this are no speech when looking for pauses (as in live dictation). */
+    private static final int MIN_SPEECH_MS = 250;
     private static final long DOWNLOAD_TIMEOUT_MS = 2 * 60 * 1000;
 
     private TgPlusVoiceTranscriber() {}
@@ -161,8 +165,9 @@ public final class TgPlusVoiceTranscriber {
             finish(ACTION_DICTATION, callback, start, audioMs, 0, null, "MIC_SILENT");
             return;
         }
-        final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE);
-        recognizeChunk(ACTION_DICTATION, samples, chunks, 0, new ArrayList<>(), callback, start, audioMs);
+        final int[] pauses = pauses(samples);
+        final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE, pauses);
+        recognizeChunk(ACTION_DICTATION, samples, chunks, pauses, 0, new ArrayList<>(), callback, start, audioMs);
     }
 
     private static void decodeAndRecognize(MessageObject message, File file, Callback callback, long start) {
@@ -195,6 +200,7 @@ public final class TgPlusVoiceTranscriber {
                 String text = null, error = null;
                 try {
                     text = NemotronEngine.transcribe(samples, null, null);
+                    if (text != null && paragraphs()) text = Paragraphs.bySentences(text); // [TGPLUS-PARAGRAPHS]
                 } catch (NemotronEngine.EngineException e) {
                     error = e.code;
                 } catch (Throwable t) {
@@ -204,16 +210,35 @@ public final class TgPlusVoiceTranscriber {
             }, "NemotronFile").start();
             return;
         }
-        final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE);
+        final int[] pauses = pauses(samples);
+        final List<int[]> chunks = AudioChunker.split(samples, SAMPLE_RATE, pauses);
         final List<String> texts = new ArrayList<>();
-        AndroidUtilities.runOnUIThread(() -> recognizeChunk(ACTION_VOICE_NOTE, samples, chunks, 0, texts, callback, start, audioMs));
+        AndroidUtilities.runOnUIThread(() -> recognizeChunk(ACTION_VOICE_NOTE, samples, chunks, pauses, 0, texts, callback, start, audioMs));
+    }
+
+    /** [TGPLUS-PARAGRAPHS] The speech settings' "Divide into paragraphs" (Telegram's switch, for every engine). */
+    private static boolean paragraphs() {
+        return org.telegram.ui.Dictation.DictationAsr.isParagraphs();
+    }
+
+    /** [TGPLUS-PARAGRAPHS] Long pauses to split the audio at (each may end a paragraph); null with paragraphs off. */
+    private static int[] pauses(float[] samples) {
+        return paragraphs() ? PauseSegmenter.longPauses(samples, SAMPLE_RATE, Paragraphs.LONG_PAUSE_MS, MIN_SPEECH_MS) : null;
+    }
+
+    /** The pieces' text joined: in paragraphs when {@code pauses} (paragraphs on), else plainly. */
+    private static String join(List<int[]> chunks, List<String> texts, int[] pauses) {
+        if (pauses == null) return AudioChunker.join(texts);
+        Paragraphs.Builder layout = new Paragraphs.Builder();
+        for (int i = 0; i < texts.size(); i++) layout.add(texts.get(i), AudioChunker.startsAt(chunks.get(i)[0], pauses));
+        return layout.build();
     }
 
     /** Runs the pieces one after the other; the engine delivers each result on the main thread. */
-    private static void recognizeChunk(String action, float[] samples, List<int[]> chunks, int index, List<String> texts,
-                                       Callback callback, long start, long audioMs) {
+    private static void recognizeChunk(String action, float[] samples, List<int[]> chunks, int[] pauses, int index,
+                                       List<String> texts, Callback callback, long start, long audioMs) {
         if (index >= chunks.size()) {
-            finish(action, callback, start, audioMs, chunks.size(), AudioChunker.join(texts), null);
+            finish(action, callback, start, audioMs, chunks.size(), join(chunks, texts, pauses), null);
             return;
         }
         int[] range = chunks.get(index);
@@ -224,7 +249,7 @@ public final class TgPlusVoiceTranscriber {
                 return;
             }
             texts.add(result.text);
-            recognizeChunk(action, samples, chunks, index + 1, texts, callback, start, audioMs);
+            recognizeChunk(action, samples, chunks, pauses, index + 1, texts, callback, start, audioMs);
         });
     }
 

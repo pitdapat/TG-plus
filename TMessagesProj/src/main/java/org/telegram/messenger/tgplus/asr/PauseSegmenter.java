@@ -58,7 +58,7 @@ public final class PauseSegmenter {
         frameSamples = sampleRate * FRAME_MS / 1000;
         pauseFrames = Math.max(1, pauseMs / FRAME_MS);
         minSpeechFrames = Math.max(1, minSpeechMs / FRAME_MS);
-        maxSegmentSamples = (int) ((long) sampleRate * maxSegmentMs / 1000);
+        maxSegmentSamples = (int) Math.min(Integer.MAX_VALUE, (long) sampleRate * maxSegmentMs / 1000);
         cutAfterSpeechSamples = sampleRate * CUT_AFTER_SPEECH_MS / 1000;
         forcedWindowFrames = Math.max(1, FORCED_CUT_WINDOW_MS / FRAME_MS);
         frame = new short[frameSamples];
@@ -81,6 +81,36 @@ public final class PauseSegmenter {
             }
         }
     }
+
+    /**
+     * [TGPLUS-PARAGRAPHS] Where a recording has pauses of at least {@code pauseMs} after some speech: absolute sample
+     * indexes of {@code samples} (-1..1), each a little after the last speech before such a pause. Never cuts for
+     * length.
+     */
+    public static int[] longPauses(float[] samples, int sampleRate, int pauseMs, int minSpeechMs) {
+        final PauseSegmenter seg = new PauseSegmenter(sampleRate, pauseMs, minSpeechMs, NEVER_MS, 0);
+        final java.util.ArrayList<Integer> found = new java.util.ArrayList<>();
+        final byte[] buf = new byte[8192];
+        for (int i = 0; i < samples.length; ) {
+            final int n = Math.min(buf.length / 2, samples.length - i);
+            for (int k = 0; k < n; k++) {
+                final int v = Math.max(-32768, Math.min(32767, Math.round(samples[i + k] * 32767f)));
+                buf[2 * k] = (byte) v;
+                buf[2 * k + 1] = (byte) (v >> 8);
+            }
+            seg.push(buf, 0, 2 * n);
+            i += n;
+            for (int c; (c = seg.nextCut()) >= 0; ) {
+                if (c > 0 && c < samples.length) found.add(c);
+            }
+        }
+        final int[] out = new int[found.size()];
+        for (int k = 0; k < out.length; k++) out[k] = found.get(k);
+        return out;
+    }
+
+    /** A segment length no recording reaches (24 h): no cuts for length. */
+    public static final int NEVER_MS = 24 * 60 * 60 * 1000;
 
     /** The next cut found (an absolute sample index), or -1. Each cut ends one phrase and starts the next. */
     public int nextCut() {
