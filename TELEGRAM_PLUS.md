@@ -137,6 +137,16 @@ no child alerts the summary alerts as before, so a message is never silent; and 
 grouped notification logs a `GROUP_ALERT` push-diagnostics event. Other devices keep the
 upstream behaviour. Drop this when upstream merges or rejects the PR.
 
+### Grouped notifications don't replay when one chat is opened
+
+Every change to the notification set (a chat read, a message deleted) rebuilds and reposts
+every chat's notification. ColorOS showed each reposted chat as a banner again, so opening
+one of five notified chats replayed the other four one by one. `showExtraNotifications` now
+skips a chat's notification that is still shown and unchanged since it was last posted
+(same channel, grouping, newest message id/date, count, name and text). The new message's
+own chat is always posted so it can still alert. Logic in `tgplus.ChildRepostPolicy`,
+tested in `tests/telegram-plus/ChildRepostPolicyTest.java`. Applies on all Android 8+ devices.
+
 ## Original source recovery
 
 Recovered from the original Round_Camera_Prototype.zip source archive (version 11).
