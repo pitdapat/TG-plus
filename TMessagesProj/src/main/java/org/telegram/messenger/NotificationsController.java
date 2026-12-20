@@ -68,6 +68,7 @@ import androidx.core.graphics.drawable.IconCompat;
 import com.google.common.collect.Lists;
 
 import org.telegram.messenger.support.LongSparseIntArray;
+import org.telegram.messenger.tgplus.ChildRepostPolicy;
 import org.telegram.messenger.tgplus.GroupedAlertPolicy;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
@@ -131,6 +132,8 @@ public class NotificationsController extends BaseController implements Notificat
     private static NotificationManager systemNotificationManager = null;
     private final LongSparseArray<Integer> pushDialogs = new LongSparseArray<>();
     private final LongSparseArray<Integer> wearNotificationsIds = new LongSparseArray<>();
+    // What each chat's notification showed when last posted (by notification id), so unchanged ones are not reposted
+    private final SparseArray<String> postedChildSignatures = new SparseArray<>();
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
@@ -3392,6 +3395,7 @@ public class NotificationsController extends BaseController implements Notificat
                 notificationManager.cancel(wearNotificationsIds.valueAt(a));
             }
             wearNotificationsIds.clear();
+            postedChildSignatures.clear();
         });
     }
 
@@ -3408,6 +3412,7 @@ public class NotificationsController extends BaseController implements Notificat
                     continue;
                 }
                 notificationManager.cancel(wearNotificationsIds.valueAt(a));
+                postedChildSignatures.remove(wearNotificationsIds.valueAt(a));
             }
             wearNotificationsIds.clear();
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated));
@@ -4960,8 +4965,9 @@ public class NotificationsController extends BaseController implements Notificat
         int alertingChildImportance = -1;
         boolean activeLookupFailed = false;
         // Channels of the notifications currently shown, so reposted children keep the channel they are in
+        // (ColorOS), and so unchanged children that are still shown are not reposted (all devices)
         SparseArray<String> activeChannels = new SparseArray<>();
-        if (Build.VERSION.SDK_INT >= 26 && IS_COLOROS) {
+        if (Build.VERSION.SDK_INT >= 26) {
             try {
                 for (StatusBarNotification active : systemNotificationManager.getActiveNotifications()) {
                     activeChannels.put(active.getId(), active.getNotification().getChannelId());
@@ -5021,6 +5027,13 @@ public class NotificationsController extends BaseController implements Notificat
             TLRPC.User user;
             TLRPC.Chat chat;
             NotificationCompat.Builder notification;
+            // For ChildRepostPolicy: channel, whether it is the new message's child, and what it shows
+            String channelId;
+            boolean newMessageChild;
+            int maxId;
+            int maxDate;
+            int count;
+            String text;
 
             NotificationHolder(int i, long li, boolean story, long topicId, String n, TLRPC.User u, TLRPC.Chat c, NotificationCompat.Builder builder) {
                 id = i;
@@ -5845,6 +5858,7 @@ public class NotificationsController extends BaseController implements Notificat
                 builder.addPerson("tel:+" + user.phone);
             }
 
+            String childChannelIdForRepost = null;
             if (Build.VERSION.SDK_INT >= 26) {
                 if (IS_COLOROS) {
                     // Children do not go to "Internal notifications" (importance 3). The child of the new message uses
@@ -5859,6 +5873,7 @@ public class NotificationsController extends BaseController implements Notificat
                         fallbackChannelHolders.add(holders.size());
                     }
                     builder.setChannelId(childChannelId);
+                    childChannelIdForRepost = childChannelId;
                     NotificationChannel childChannel = childChannelId != null ? systemNotificationManager.getNotificationChannel(childChannelId) : null;
                     int childImportance = childChannel != null ? childChannel.getImportance() : 0;
                     if (useSummaryNotification && isNewMessageDialog) {
@@ -5874,10 +5889,18 @@ public class NotificationsController extends BaseController implements Notificat
                             + " summary=" + useSummaryNotification);
                 } else {
                     setNotificationChannel(mainNotification, builder, useSummaryNotification);
+                    childChannelIdForRepost = useSummaryNotification ? OTHER_NOTIFICATIONS_CHANNEL : mainNotification.getChannelId();
                 }
             }
             FileLog.d("showExtraNotifications: holders.add " + dialogId);
-            holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder));
+            NotificationHolder holder = new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder);
+            holder.channelId = childChannelIdForRepost;
+            holder.newMessageChild = isNewMessageDialog;
+            holder.maxId = maxId;
+            holder.maxDate = maxDate;
+            holder.count = dialogKey.story ? storyPushMessages.size() : messageObjects.size();
+            holder.text = text.toString();
+            holders.add(holder);
             wearNotificationsIds.put(dialogId, internalId);
         }
 
@@ -5889,6 +5912,7 @@ public class NotificationsController extends BaseController implements Notificat
                     notificationBuilder.setChannelId(summaryChannelId);
                     for (int i = 0; i < fallbackChannelHolders.size(); i++) {
                         holders.get(fallbackChannelHolders.get(i)).notification.setChannelId(summaryChannelId);
+                        holders.get(fallbackChannelHolders.get(i)).channelId = summaryChannelId;
                     }
                 }
                 // If the new message's child was not created, the summary alerts as before so the message is not silent
@@ -5929,12 +5953,23 @@ public class NotificationsController extends BaseController implements Notificat
                 FileLog.d("cancel notification id " + id);
             }
             notificationManager.cancel(id);
+            postedChildSignatures.remove(id);
         }
 
         ArrayList<String> ids = new ArrayList<>(holders.size());
         FileLog.d("showExtraNotifications: holders.size()=" + holders.size());
         for (int a = 0, size = holders.size(); a < size; a++) {
             NotificationHolder holder = holders.get(a);
+            // Reposting an unchanged chat makes some launchers (ColorOS) show it as a banner again, so opening one
+            // of several notified chats replayed all the others one by one. Leave unchanged, still shown ones alone
+            String signature = ChildRepostPolicy.signature(holder.channelId, useSummaryNotification, holder.story,
+                    holder.maxId, holder.maxDate, holder.count, holder.name, holder.text);
+            boolean stillShown = Build.VERSION.SDK_INT >= 26 && activeChannels.indexOfKey(holder.id) >= 0;
+            if (!ChildRepostPolicy.shouldPost(holder.newMessageChild, stillShown, postedChildSignatures.get(holder.id), signature)) {
+                FileLog.d("showExtraNotifications: holders[" + a + "] unchanged, not reposted (dialogId=" + holder.dialogId + ")");
+                continue;
+            }
+            postedChildSignatures.put(holder.id, signature);
             ids.clear();
             if (Build.VERSION.SDK_INT >= 29 && !DialogObject.isEncryptedDialog(holder.dialogId)) {
                 String shortcutId = createNotificationShortcut(holder.notification, holder.dialogId, holder.name, holder.user, holder.chat, personCache.get(holder.dialogId), !holder.story);
