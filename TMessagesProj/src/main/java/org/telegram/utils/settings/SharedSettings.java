@@ -29,7 +29,7 @@ public final class SharedSettings {
         BooleanSetting.of("round_video_stabilization", false);
 
     public static final EnumSetting<RoundVideoSession.MotionPriority> roundVideoMotionPriorityLevel =
-        EnumSetting.of("round_video_motion_priority_level", RoundVideoSession.MotionPriority.BALANCED);
+        EnumSetting.of("round_video_motion_priority_level", RoundVideoSession.MotionPriority.OFF);
 
     public static final BooleanSetting roundVideoLowLightBoost =
         BooleanSetting.of("round_video_low_light_boost", true);

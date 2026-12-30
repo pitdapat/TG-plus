@@ -419,8 +419,12 @@ final class RoundVideoCameraController {
             torchVerificationPending = isTorchAvailable();
             torchVerificationFrames = 0;
             torchVerificationRetries = 0;
-            // Lighting changes with the torch or screen flash; let auto exposure re-meter.
-            if (exposureController != null) exposureController.reset();
+            // Lighting changes with the torch or screen flash; let auto exposure re-meter
+            // and drop any low-light slow-FPS / shadow-lift state immediately.
+            if (exposureController != null) {
+                exposureController.resetForLightingChange();
+                applyLift(0f);
+            }
             diagnostics.log("torch requested: enabled=" + enabled
                     + ", available=" + isTorchAvailable()
                     + ", cameraId=" + cameraId

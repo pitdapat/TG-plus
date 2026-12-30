@@ -253,7 +253,7 @@ public final class RoundVideoSession {
         private long maximumDurationMs = DEFAULT_MAXIMUM_DURATION_MS;
         private boolean compositionEnabled = true;
         private boolean videoStabilizationEnabled;
-        private MotionPriority motionPriority = MotionPriority.BALANCED;
+        private MotionPriority motionPriority = MotionPriority.OFF;
         private boolean lowLightBoost = true;
         private boolean appendOnlyOutput;
         private Listener listener;

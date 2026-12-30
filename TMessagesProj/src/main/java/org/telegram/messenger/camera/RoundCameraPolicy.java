@@ -2,6 +2,7 @@ package org.telegram.messenger.camera;
 
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
+import android.os.Build;
 import android.util.Range;
 
 /** Experimental round-video controls. No vendor/private APIs are assumed. */
@@ -43,27 +44,33 @@ public final class RoundCameraPolicy {
                 CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) {
             b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
         }
+        int[] videoStabModes = c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+        int[] oisModes = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
         // Prefer optical stabilization; restore electronic stabilization where OIS
         // is unavailable, requesting only one stabilization mode at a time.
-        if (supports(c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
-                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)) {
+        if (supports(oisModes, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)) {
             b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            if (supports(c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES),
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) {
+            if (supports(videoStabModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) {
                 b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
             }
         } else if (!allowElectronicStabilization) {
-            if (supports(c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES),
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) {
+            if (supports(videoStabModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) {
                 b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
             }
-        } else if (supports(c.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES),
-                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
-            if (supports(c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
-                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)) {
-                b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+        } else {
+            int chosenVideoStab = -1;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && supports(videoStabModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION)) {
+                chosenVideoStab = CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION;
+            } else if (supports(videoStabModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
+                chosenVideoStab = CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON;
             }
-            b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            if (chosenVideoStab != -1) {
+                if (supports(oisModes, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF)) {
+                    b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+                }
+                b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, chosenVideoStab);
+            }
         }
     }
 }
