@@ -368,8 +368,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             // throughput, which reduces encoder-induced frame drops under load.
             MediaFormat realtimeFormat = MediaFormat.createVideoFormat(
                     MediaFormat.MIMETYPE_VIDEO_AVC,
-                    outputSize,
-                    outputSize
+                    outputWidth,
+                    outputHeight
             );
             realtimeFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             realtimeFormat.setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate);
