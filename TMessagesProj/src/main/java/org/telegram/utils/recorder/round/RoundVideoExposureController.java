@@ -75,8 +75,10 @@ final class RoundVideoExposureController {
     private final Strategy strategy;
     private final int frameRate;
     private final boolean fastNoiseReductionSupported;
+    private final boolean highQualityNoiseReductionSupported;
     @Nullable private final Range<Long> exposureRange;
     @Nullable private final Range<Integer> sensitivityRange;
+    private final int maxManualSensitivity;
 
     private Mode mode = Mode.AUTO;
     private int overLimitFrames;
@@ -113,11 +115,24 @@ final class RoundVideoExposureController {
         this.sensitivityRange = characteristics.get(
                 CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE
         );
+        // Never push manual ISO past analog gain into noisy digital gain.
+        Integer maxAnalog = characteristics.get(
+                CameraCharacteristics.SENSOR_MAX_ANALOG_SENSITIVITY
+        );
+        if (sensitivityRange == null) {
+            this.maxManualSensitivity = 0;
+        } else if (maxAnalog != null && maxAnalog >= sensitivityRange.getLower()) {
+            this.maxManualSensitivity = Math.min(sensitivityRange.getUpper(), maxAnalog);
+        } else {
+            this.maxManualSensitivity = sensitivityRange.getUpper();
+        }
         int[] noiseModes = characteristics.get(
                 CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES
         );
         this.fastNoiseReductionSupported =
                 contains(noiseModes, CameraMetadata.NOISE_REDUCTION_MODE_FAST);
+        this.highQualityNoiseReductionSupported =
+                contains(noiseModes, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY);
     }
 
     @NonNull
@@ -158,13 +173,25 @@ final class RoundVideoExposureController {
         return enabled;
     }
 
-    /** Returns to regular auto exposure; used when lighting changes (flash) or on errors. */
+    /** Returns to regular auto exposure; used when re-metering, entering low light, or on errors. */
     void reset() {
         if (mode != Mode.AUTO) modeChanges++;
         mode = Mode.AUTO;
         overLimitFrames = 0;
         brightFrames = 0;
         manualFrames = 0;
+    }
+
+    /**
+     * Full reset when lighting changes abruptly (flash/torch toggled): returns to regular auto
+     * exposure and drops any active low-light slow-FPS / shadow-lift state immediately.
+     */
+    void resetForLightingChange() {
+        reset();
+        lowLight = false;
+        liftTarget = 0f;
+        darkFrames = 0;
+        litFrames = 0;
     }
 
     /** True while the scene is too dark for a full-rate frame even at maximum ISO. */
@@ -179,25 +206,34 @@ final class RoundVideoExposureController {
 
     /**
      * Range that lets auto exposure slow down to ~15 fps (1/15 s per frame) in the dark while
-     * still running at full rate when there is light. Ranges reaching below 10 fps are ignored:
-     * 1/5 s frames smear too much.
+     * still running at full rate when there is light. Prefers ranges with lower bound >= 10 fps
+     * (closest to 15 fps); if none are advertised (e.g. a camera that only offers [5, 30]),
+     * falls back to the highest lower bound >= 5 fps.
      */
     @Nullable
     static Range<Integer> chooseLowLightFpsRange(@Nullable Range<Integer>[] ranges, int fps) {
         if (ranges == null) return null;
         Range<Integer> best = null;
+        Range<Integer> lowFallback = null;
         for (Range<Integer> range : ranges) {
+            if (range == null) continue;
             int lower = range.getLower();
-            if (range.getUpper() != fps || lower < 10 || lower > fps / 2) continue;
-            if (best == null) {
-                best = range;
-                continue;
+            if (range.getUpper() != fps || lower > fps / 2) continue;
+            if (lower >= 10) {
+                if (best == null) {
+                    best = range;
+                    continue;
+                }
+                int error = Math.abs(lower - 15);
+                int bestError = Math.abs(best.getLower() - 15);
+                if (error < bestError || error == bestError && lower < best.getLower()) best = range;
+            } else if (lower >= 5) {
+                if (lowFallback == null || lower > lowFallback.getLower()) {
+                    lowFallback = range;
+                }
             }
-            int error = Math.abs(lower - 15);
-            int bestError = Math.abs(best.getLower() - 15);
-            if (error < bestError || error == bestError && lower < best.getLower()) best = range;
         }
-        return best;
+        return best != null ? best : lowFallback;
     }
 
     /** The fps range to request while in low light, or null to keep the normal range. */
@@ -210,10 +246,12 @@ final class RoundVideoExposureController {
     void apply(@NonNull CaptureRequest.Builder builder) {
         if (lowLight) {
             // Dark scenes: let auto exposure use the slower frame range, with full noise cleanup.
-            builder.set(
-                    CaptureRequest.NOISE_REDUCTION_MODE,
-                    CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
-            );
+            if (highQualityNoiseReductionSupported) {
+                builder.set(
+                        CaptureRequest.NOISE_REDUCTION_MODE,
+                        CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+                );
+            }
             return;
         }
         if (!enabled) return;
@@ -314,11 +352,11 @@ final class RoundVideoExposureController {
             modeChanges++;
             return true;
         }
-        if (sensitivityRange == null) return false;
-        // Keep exposure x ISO constant so brightness does not jump.
+        if (sensitivityRange == null || sensitivity >= maxManualSensitivity) return false;
+        // Keep exposure x ISO constant so brightness does not jump, staying within analog gain.
         double product = (double) exposureNs * sensitivity;
         int iso = (int) Math.ceil(product / limitNs);
-        iso = Math.max(sensitivityRange.getLower(), Math.min(sensitivityRange.getUpper(), iso));
+        iso = Math.max(sensitivityRange.getLower(), Math.min(maxManualSensitivity, iso));
         long exposure = (long) (product / iso);
         // If ISO hit its maximum, exposure stays longer than the limit (never longer than AE chose).
         exposure = Math.min(exposureNs, Math.max(limitNs, exposure));

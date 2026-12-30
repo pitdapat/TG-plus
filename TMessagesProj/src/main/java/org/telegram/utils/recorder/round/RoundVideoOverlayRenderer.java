@@ -283,6 +283,7 @@ final class RoundVideoOverlayRenderer {
     private long lastHistoryFrameNs;
     private boolean historyValid;
     private boolean switchNewFrameCaptured;
+    private boolean switchOldBlurReady;
     private float newSwitchBlurRadius = -1f;
 
     RoundVideoOverlayRenderer(
@@ -450,7 +451,7 @@ final class RoundVideoOverlayRenderer {
             newSwitchBlurRadius = -1f;
             switchNewFrameCaptured = true;
         } else {
-            blurOldSwitchFrame();
+            switchOldBlurReady = false;
             switchOldBackgroundTexture = historyReadTexture;
             switchNewBackgroundTexture = historyWriteTexture;
             switchNewFrameCaptured = false;
@@ -474,6 +475,10 @@ final class RoundVideoOverlayRenderer {
             int outputWidth,
             int outputHeight
     ) {
+        if (oldBlurRadius > 0.001f && !switchOldBlurReady) {
+            blurOldSwitchFrame();
+            switchOldBlurReady = true;
+        }
         if (switchNewFrameCaptured) {
             renderNewSwitchBlur(Math.min(oldBlurRadius, getSwitchNewMaximumBlurRadiusPx()));
         }
