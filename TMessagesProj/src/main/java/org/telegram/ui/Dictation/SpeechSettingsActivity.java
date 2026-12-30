@@ -386,7 +386,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             s.setBounds(0, 0, dp(18), dp(18));
             cloud.setSpan(new android.text.style.ImageSpan(s, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), cloud.length() - 1, cloud.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!localEngine));
+        items.add(UItem.asRadio(ID_TRANSCRIBE_CLOUD, cloud).setChecked(!local));
         adapter.whiteSectionEnd();
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextTranscriptionInfo)));
         if (BuildVars.DEBUG_VERSION || BuildVars.isBetaApp()) {
