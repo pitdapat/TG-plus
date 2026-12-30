@@ -47,6 +47,8 @@ public final class TgPlusVoiceTranscriber {
     /** True if this voice message is transcribed on the phone under the current setting. */
     public static boolean useOnDevice(MessageObject message) {
         if (message == null || message.messageOwner == null || !(message.isVoice() || message.isRoundVideo())) return false;
+        // With Telegram's engine (tinyasr), Telegram's own path handles both voice messages and round videos.
+        if (!org.telegram.ui.Dictation.DictationAsr.usesLocalEngine()) return false;
         // With Nemotron as the engine, Telegram's own on-device path transcribes voice messages on it; round videos
         // (which that path doesn't handle) stay here and run on Nemotron too.
         if (message.isVoice() && usesNemotron()) return false;
